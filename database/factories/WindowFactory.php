@@ -15,7 +15,7 @@ class WindowFactory extends Factory
 
         return [
             'height' => $this->faker->randomFloat(2, 0.5, 2.5),
-            'width' => $this->faker->randomFloat(2, 0.5, 3.0),
+            'length' => $this->faker->randomFloat(2, 0.5, 3.0),
             'area' => $this->faker->randomFloat(2, 0.5, 5.0),
             'angle' => $angle,
         ];
