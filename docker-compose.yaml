@@ -1,0 +1,23 @@
+services:
+  mssql:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    container_name: greenstation_mssql
+    user: "0:0"
+    environment:
+      SA_PASSWORD: "MSSQL@testing"
+      ACCEPT_EULA: "Y"
+      MSSQL_PID: "Express"
+    ports:
+      - "1433:1433"
+    volumes:
+      - mssql_data:/var/opt/mssql
+    restart: unless-stopped
+    networks:
+      - greenstation_network
+
+volumes:
+  mssql_data:
+
+networks:
+  greenstation_network:
+    driver: bridge
