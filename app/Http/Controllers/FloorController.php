@@ -1,0 +1,59 @@
+<?php
+
+namespace App\Http\Controllers;
+
+class FloorController extends Controller
+{
+    public function index($building)
+    {
+        $floors = $building->floors()->with('units.rooms')->get();
+
+        return response()->json($floors);
+    }
+
+    public function store($building)
+    {
+        request()->validate([
+            'floor_number' => 'nullable',
+            'height' => 'nullable|numeric|min:0',
+            'length' => 'nullable|numeric|min:0',
+            'width' => 'nullable|numeric|min:0',
+            'area' => 'nullable|numeric|min:0',
+            'coordinates' => 'nullable|array',
+        ]);
+
+        $floor = $building->floors()->create(request()->only(['floor_number', 'height', 'length', 'width', 'area', 'coordinates']));
+
+        return response()->json($floor, 201);
+    }
+
+    public function show($building, $floor)
+    {
+        $floor->load('units.rooms');
+
+        return response()->json($floor);
+    }
+
+    public function update($building, $floor)
+    {
+        request()->validate([
+            'floor_number' => 'nullable',
+            'height' => 'nullable|numeric|min:0',
+            'length' => 'nullable|numeric|min:0',
+            'width' => 'nullable|numeric|min:0',
+            'area' => 'nullable|numeric|min:0',
+            'coordinates' => 'nullable|array',
+        ]);
+
+        $floor->update(request()->only(['floor_number', 'height', 'length', 'width', 'area', 'coordinates']));
+
+        return response()->json($floor);
+    }
+
+    public function destroy($building, $floor)
+    {
+        $floor->delete();
+
+        return response()->noContent();
+    }
+}

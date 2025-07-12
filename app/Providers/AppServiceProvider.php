@@ -2,6 +2,7 @@
 
 namespace App\Providers;
 
+use Illuminate\Support\Facades\Route;
 use Illuminate\Support\ServiceProvider;
 
 class AppServiceProvider extends ServiceProvider
@@ -19,6 +20,11 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
-        //
+        Route::model('building', \App\Models\Building::class);
+        Route::model('floor', \App\Models\Floor::class);
+        Route::model('room', \App\Models\Room::class);
+        Route::model('unit', \App\Models\Unit::class);
+        Route::model('wall', \App\Models\Wall::class);
+        Route::model('window', \App\Models\Window::class);
     }
 }
