@@ -17,6 +17,7 @@ class Floor extends Model
         'length',
         'width',
         'area',
+        'scale',
         'coordinates',
     ];
 
@@ -25,6 +26,7 @@ class Floor extends Model
         'length' => 'decimal:2',
         'width' => 'decimal:2',
         'area' => 'decimal:2',
+        'scale' => 'decimal:2',
         'coordinates' => 'array',
     ];
 

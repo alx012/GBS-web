@@ -18,6 +18,7 @@ return new class extends Migration
             $table->decimal('height', 8, 2)->nullable();
             $table->decimal('length', 8, 2)->nullable();
             $table->decimal('width', 8, 2)->nullable();
+            $table->decimal('scale', 8, 2)->default(1.0);
             $table->decimal('area', 10, 2)->nullable();
             $table->json('coordinates')->nullable();
             $table->timestamps();

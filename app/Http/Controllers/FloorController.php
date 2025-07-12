@@ -19,10 +19,11 @@ class FloorController extends Controller
             'length' => 'nullable|numeric|min:0',
             'width' => 'nullable|numeric|min:0',
             'area' => 'nullable|numeric|min:0',
+            'scale' => 'nullable|numeric|in:1,10,100',
             'coordinates' => 'nullable|array',
         ]);
 
-        $floor = $building->floors()->create(request()->only(['floor_number', 'height', 'length', 'width', 'area', 'coordinates']));
+        $floor = $building->floors()->create(request()->only(['floor_number', 'height', 'length', 'width', 'scale', 'area', 'coordinates']));
 
         return response()->json($floor, 201);
     }
@@ -42,10 +43,11 @@ class FloorController extends Controller
             'length' => 'nullable|numeric|min:0',
             'width' => 'nullable|numeric|min:0',
             'area' => 'nullable|numeric|min:0',
+            'scale' => 'nullable|numeric|in:1,10,100',
             'coordinates' => 'nullable|array',
         ]);
 
-        $floor->update(request()->only(['floor_number', 'height', 'length', 'width', 'area', 'coordinates']));
+        $floor->update(request()->only(['floor_number', 'height', 'length', 'width', 'scale', 'area', 'coordinates']));
 
         return response()->json($floor);
     }
