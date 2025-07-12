@@ -14,9 +14,11 @@ const emit = defineEmits([
 
 const drawingTools = ref({
     selectedSpace: 'floor',
-    selectedFloor: null,
+    selectedFloor: {
+        floor_number: '請選取樓層',
+    },
     snapToGrid: true,
-    orthographicMode: false,
+    orthographicMode: true,
     scale: 1,
     scaleOptions: [
         { title: '1:1', value: 1 },
@@ -42,6 +44,7 @@ const alert = ref({
 
 const canvasElement = ref(null)
 const ctx = ref(null)
+const snapIndicator = ref(null)
 
 const zoomPercentage = computed(() => {
     return (drawingTools.value.zoom * 100).toFixed(0)
@@ -53,6 +56,7 @@ const mouseWorldPos = ref({ x: 0, y: 0 })
 
 const closingThreshold = 15
 const snapToPointThreshold = 10
+const snapThreshold = 10
 
 const canDrawUnit = computed(() => {
     return drawingTools.value.selectedFloor && drawingTools.value.selectedFloor.coordinates && drawingTools.value.selectedFloor.coordinates.length >= 3
@@ -127,49 +131,105 @@ function worldToScreen(worldX, worldY) {
     return { x: screenX, y: screenY }
 }
 
+function getAllExistingGeometry() {
+    const points = []
+    const lines = []
+    const floor = drawingTools.value.selectedFloor
+    if (!floor || !floor.id) return { points, lines }
+
+    const polygons = []
+    if (floor.coordinates) polygons.push(floor.coordinates)
+    if (floor.units) {
+        floor.units.forEach(u => {
+            if (u.coordinates) polygons.push(u.coordinates)
+            if (u.rooms) u.rooms.forEach(r => r.coordinates && polygons.push(r.coordinates))
+        })
+    }
+
+    polygons.forEach(polygon => {
+        if (!polygon || polygon.length === 0) return
+        for (let i = 0; i < polygon.length; i++) {
+            points.push(polygon[i])
+            const p1 = polygon[i]
+            const p2 = polygon[(i + 1) % polygon.length]
+            if (p1 && p2 && (p1.x !== p2.x || p1.y !== p2.y)) {
+                lines.push([p1, p2])
+            }
+        }
+    })
+
+    return { points, lines }
+}
+
 function getAdjustedWorldCoordinates(screenX, screenY, isClicking = false) {
     let worldCoord = screenToWorld(screenX, screenY)
+    snapIndicator.value = null
 
-    if (drawingTools.value.orthographicMode && isDrawing.value && drawingPoints.value.length > 0) {
-        const lastPoint = drawingPoints.value[drawingPoints.value.length - 1]
-        const deltaX = worldCoord.x - lastPoint.x
-        const deltaY = worldCoord.y - lastPoint.y
+    const snapThresholdWorld = snapThreshold / drawingTools.value.zoom
+    let minSnapDistSq = Math.pow(snapThresholdWorld, 2)
+    let snappedPoint = null
 
-        if (Math.abs(deltaX) > Math.abs(deltaY)) {
-            worldCoord.y = lastPoint.y
-        } else {
-            worldCoord.x = lastPoint.x
+    const { points: existingPoints, lines: existingLines } = getAllExistingGeometry()
+
+    for (const p of existingPoints) {
+        const distSq = Math.pow(worldCoord.x - p.x, 2) + Math.pow(worldCoord.y - p.y, 2)
+        if (distSq < minSnapDistSq) {
+            minSnapDistSq = distSq
+            snappedPoint = { x: p.x, y: p.y, type: 'point' }
         }
     }
 
-    if (drawingTools.value.snapToGrid) {
-        const gridSize = 10
-        worldCoord.x = Math.round(worldCoord.x / gridSize) * gridSize
-        worldCoord.y = Math.round(worldCoord.y / gridSize) * gridSize
+    if (!snappedPoint) {
+        for (const line of existingLines) {
+            const [p1, p2] = line
+            const l2 = Math.pow(p2.x - p1.x, 2) + Math.pow(p2.y - p1.y, 2)
+            if (l2 === 0) continue
+
+            let t = ((worldCoord.x - p1.x) * (p2.x - p1.x) + (worldCoord.y - p1.y) * (p2.y - p1.y)) / l2
+            t = Math.max(0, Math.min(1, t))
+
+            const projection = { x: p1.x + t * (p2.x - p1.x), y: p1.y + t * (p2.y - p1.y) }
+            const distSq = Math.pow(worldCoord.x - projection.x, 2) + Math.pow(worldCoord.y - projection.y, 2)
+
+            if (distSq < minSnapDistSq) {
+                minSnapDistSq = distSq
+                snappedPoint = { ...projection, type: 'line' }
+            }
+        }
     }
 
-    if (drawingTools.value.snapToGrid && isDrawing.value && drawingPoints.value.length > 0) {
-        const snapToPointThresholdWorld = snapToPointThreshold / drawingTools.value.zoom
-        let closestPoint = null
-        let minDistanceSq = Math.pow(snapToPointThresholdWorld, 2)
+    if (snappedPoint) {
+        worldCoord.x = Math.round(snappedPoint.x)
+        worldCoord.y = Math.round(snappedPoint.y)
+        snapIndicator.value = { x: worldCoord.x, y: worldCoord.y, type: snappedPoint.type }
+    } else {
+        if (drawingTools.value.orthographicMode && isDrawing.value && drawingPoints.value.length > 0) {
+            const lastPoint = drawingPoints.value[drawingPoints.value.length - 1]
+            const deltaX = Math.abs(worldCoord.x - lastPoint.x)
+            const deltaY = Math.abs(worldCoord.y - lastPoint.y)
 
-        for (let i = 0; i < drawingPoints.value.length; i++) {
-            const p = drawingPoints.value[i]
-
-            if (isClicking && i === drawingPoints.value.length - 1 && drawingPoints.value.length > 0 && i !== 0) {
-                continue
-            }
-
-            const distSq = Math.pow(worldCoord.x - p.x, 2) + Math.pow(worldCoord.y - p.y, 2)
-            if (distSq < minDistanceSq) {
-                minDistanceSq = distSq
-                closestPoint = p
+            if (deltaX > deltaY) {
+                worldCoord.y = lastPoint.y
+            } else {
+                worldCoord.x = lastPoint.x
             }
         }
 
-        if (closestPoint) {
-            worldCoord.x = closestPoint.x
-            worldCoord.y = closestPoint.y
+        if (drawingTools.value.snapToGrid) {
+            const gridSize = 1
+            worldCoord.x = Math.round(worldCoord.x / gridSize) * gridSize
+            worldCoord.y = Math.round(worldCoord.y / gridSize) * gridSize
+        }
+    }
+
+    if (isDrawing.value && drawingPoints.value.length > 1) {
+        const snapToCurrentThresholdWorld = snapToPointThreshold / drawingTools.value.zoom
+        const firstPoint = drawingPoints.value[0]
+        const firstPointDistSq = Math.pow(worldCoord.x - firstPoint.x, 2) + Math.pow(worldCoord.y - firstPoint.y, 2)
+        if (firstPointDistSq < Math.pow(snapToCurrentThresholdWorld, 2)) {
+            worldCoord.x = Math.round(firstPoint.x)
+            worldCoord.y = Math.round(firstPoint.y)
+            snapIndicator.value = { ...firstPoint, type: 'point' }
         }
     }
 
@@ -205,7 +265,6 @@ function closePolygon(polygonPoints) {
     return closedPolygon
 }
 
-
 function isPolygonInPolygon(innerPolygon, outerPolygon) {
     if (!innerPolygon || innerPolygon.length < 3) return false
     if (!outerPolygon || outerPolygon.length < 3) return false
@@ -229,6 +288,24 @@ function isPolygonInPolygon(innerPolygon, outerPolygon) {
     return true
 }
 
+function isPointOnLineSegment(point, segmentStart, segmentEnd) {
+    const crossProduct = (point.y - segmentStart.y) * (segmentEnd.x - segmentStart.x) -
+        (segmentEnd.y - segmentStart.y) * (point.x - segmentStart.x)
+
+    const epsilon = 1e-9
+
+    if (Math.abs(crossProduct) > epsilon) {
+        return false
+    }
+
+    const isInXRange = (point.x >= Math.min(segmentStart.x, segmentEnd.x) - epsilon &&
+        point.x <= Math.max(segmentStart.x, segmentEnd.x) + epsilon)
+    const isInYRange = (point.y >= Math.min(segmentStart.y, segmentEnd.y) - epsilon &&
+        point.y <= Math.max(segmentStart.y, segmentEnd.y) + epsilon)
+
+    return isInXRange && isInYRange
+}
+
 function checkOverlapWithTurf(newPolygonCoords, existingPolygons) {
     if (!newPolygonCoords || newPolygonCoords.length < 3) return false
 
@@ -245,8 +322,12 @@ function checkOverlapWithTurf(newPolygonCoords, existingPolygons) {
 
             const existingPoly = turf.polygon([closedExistingPolyCoords.map(p => [p.x, p.y])])
 
-            if (turf.booleanOverlap(newPoly, existingPoly)) {
-                return true
+            const intersection = turf.intersect(newPoly, existingPoly)
+            if (intersection && intersection.geometry.type === 'Polygon') {
+                const intersectionArea = turf.area(intersection)
+                if (intersectionArea > 1e-9) {
+                    return true
+                }
             }
         }
     } catch (e) {
@@ -465,6 +546,14 @@ function drawCanvasContent() {
         }
     }
 
+    if (snapIndicator.value) {
+        ctx.value.strokeStyle = '#39FF14'
+        ctx.value.lineWidth = 2 / drawingTools.value.zoom
+        ctx.value.beginPath()
+        ctx.value.arc(snapIndicator.value.x, snapIndicator.value.y, 8 / drawingTools.value.zoom, 0, 2 * Math.PI)
+        ctx.value.stroke()
+    }
+
     ctx.value.restore()
 }
 
@@ -491,7 +580,7 @@ watch(drawingPoints, () => {
     drawCanvasContent()
 }, { deep: true })
 
-watch(props.building, () => {
+watch(() => props.building, () => {
     drawCanvasContent()
 }, { deep: true })
 
@@ -514,7 +603,7 @@ function handleMouseDown(e) {
             canvasElement.value.style.cursor = 'grabbing'
         }
     } else if (e.button === 0) {
-        if (!drawingTools.value.selectedFloor) {
+        if (!drawingTools.value.selectedFloor || !drawingTools.value.selectedFloor.id) {
             alert.value = {
                 title: '無法繪圖',
                 text: '請先從下拉選單中選擇一個樓層！',
@@ -538,13 +627,12 @@ function handleMouseDown(e) {
                 type: 'info',
             }
         } else {
-            const firstPointScreen = worldToScreen(drawingPoints.value[0].x, drawingPoints.value[0].y)
-            const dist = Math.sqrt(
-                Math.pow(firstPointScreen.x - screenX, 2) +
-                Math.pow(firstPointScreen.y - screenY, 2)
-            )
+            const firstPoint = drawingPoints.value[0]
+            const distSq = Math.pow(firstPoint.x - worldCoord.x, 2) + Math.pow(firstPoint.y - worldCoord.y, 2)
 
-            if (drawingPoints.value.length > 1 && dist < closingThreshold) {
+            if (drawingPoints.value.length == 2 && drawingTools.value.selectedSpace == 'window') {
+                finishDrawing()
+            } else if (drawingPoints.value.length > 1 && distSq < 1e-9) {
                 finishDrawing()
             } else {
                 drawingPoints.value.push({ x: worldCoord.x, y: worldCoord.y })
@@ -575,6 +663,8 @@ function handleMouseMove(e) {
 
     if (isDrawing.value) {
         mouseWorldPos.value = { x: worldCoord.x, y: worldCoord.y }
+    } else {
+        drawCanvasContent()
     }
 }
 
@@ -594,6 +684,8 @@ function handleMouseLeave() {
             canvasElement.value.style.cursor = 'default'
         }
     }
+    snapIndicator.value = null
+    drawCanvasContent()
 }
 
 function cancelDrawing() {
@@ -608,7 +700,7 @@ function cancelDrawing() {
 }
 
 function finishDrawing() {
-    if (isDrawing.value && drawingPoints.value.length >= 3) {
+    if (isDrawing.value && drawingPoints.value.length >= 2) {
         isDrawing.value = false
 
         const newPolygon = closePolygon(drawingPoints.value)
@@ -702,13 +794,44 @@ function finishDrawing() {
                 }
                 cancelDrawing(); return
             }
-            parentModel = foundParentRoom
+
+            let foundParentWall = null
+            if (foundParentRoom.walls) {
+                const windowStart = newPolygon[0]
+                const windowEnd = newPolygon[1]
+
+                for (const wall of foundParentRoom.walls) {
+                    const wallStart = wall.coordinates[0]
+                    const wallEnd = wall.coordinates[wall.coordinates.length - 1]
+
+                    if (isPointOnLineSegment(windowStart, wallStart, wallEnd) &&
+                        isPointOnLineSegment(windowEnd, wallStart, wallEnd)) {
+
+                        const windowLength = Math.sqrt(Math.pow(windowEnd.x - windowStart.x, 2) + Math.pow(windowEnd.y - windowStart.y, 2))
+                        if (windowLength > 0) {
+                            foundParentWall = wall
+                            break
+                        }
+                    }
+                }
+            }
+
+            if (!foundParentWall) {
+                alert.value = {
+                    title: '繪圖錯誤',
+                    text: '窗戶必須畫在房間的牆壁上。',
+                    type: 'error',
+                }
+                cancelDrawing(); return
+            }
+
+            parentModel = foundParentWall
             const parentUnit = drawingTools.value.selectedFloor.units.find(u => u.rooms && u.rooms.includes(foundParentRoom))
             if (!parentUnit) {
                 console.error("找不到窗戶的父單元。")
                 cancelDrawing(); return
             }
-            emitPath = `/buildings/${props.building.id}/floors/${drawingTools.value.selectedFloor.id}/units/${parentUnit.id}/rooms/${foundParentRoom.id}/windows`
+            emitPath = `/buildings/${props.building.id}/floors/${drawingTools.value.selectedFloor.id}/units/${parentUnit.id}/rooms/${foundParentRoom.id}/walls/${foundParentWall.id}/windows`
         }
 
         if (modelType !== 'window' && checkOverlapWithTurf(newPolygon, existingSiblings)) {
@@ -723,24 +846,27 @@ function finishDrawing() {
 
         alert.value = {
             title: '多邊形繪製完成',
-            text: `已${eventToEmit === 'createModel' ? '繪製' : '更新'}一個 ${modelType} (${newPolygon.length} 邊形)。`,
+            text: `已${eventToEmit === 'createModel' ? '繪製' : '更新'}一個 ${modelType}。`,
             type: 'success',
         }
 
         const modelData = {
-            id: modelId || Date.now().toString(),
-            coordinates: newPolygon
+            coordinates: newPolygon.slice(0, -1)
         }
+
         if (eventToEmit === 'updateModel') {
-            emit(eventToEmit, modelType, modelData, parentModel, emitPath)
+            const payload = { ...drawingTools.value.selectedFloor, ...modelData }
+            emit(eventToEmit, modelType, payload, parentModel, emitPath)
         } else {
-            emit(eventToEmit, modelType, modelData, parentModel, modelType, emitPath)
+            const payload = { ...modelData }
+            emit(eventToEmit, modelType, payload, parentModel, modelType, emitPath)
         }
+
         drawingPoints.value = []
     } else {
         alert.value = {
             title: '無法完成繪圖',
-            text: '至少需要三個點才能形成一個多邊形。請繼續繪製或取消。',
+            text: '至少需要兩點標記窗戶或三點才能形成一個多邊形。請繼續繪製或取消。',
             type: 'warning',
         }
     }
@@ -748,43 +874,28 @@ function finishDrawing() {
 }
 
 watch(() => drawingTools.value.selectedFloor, (newVal) => {
-    if (newVal) {
+    if (newVal && newVal.id) {
+        cancelDrawing()
+        drawCanvasContent()
         alert.value = {
             title: '樓層已選擇',
             text: `您已選擇樓層 ${newVal.floor_number}，現在可以開始繪圖。`,
             type: 'info',
         }
-        cancelDrawing()
-        drawCanvasContent()
     } else {
-        alert.value = {
-            title: '請選擇樓層',
-            text: '您必須先選擇一個樓層才能進行繪圖。',
-            type: 'warning',
-        }
         cancelDrawing()
     }
 })
 
 onMounted(() => {
-    if (!props.building.floors || !props.building.floors.length) {
-        emit('createModel', 'floor', {}, props.building, 'building', `/buildings/${props.building.id}/floors`)
-    }
     initCanvas()
 
-    if (!drawingTools.value.selectedFloor && props.building.floors && props.building.floors.length > 0) {
-        drawingTools.value.selectedFloor = props.building.floors[0]
-        alert.value = {
-            title: '已選擇預設樓層',
-            text: `已自動選擇樓層 ${drawingTools.value.selectedFloor.floor_number}。`,
-            type: 'info',
+    if (props.building.floors && props.building.floors.length > 0) {
+        if (!drawingTools.value.selectedFloor || !drawingTools.value.selectedFloor.id) {
+            drawingTools.value.selectedFloor = props.building.floors[0]
         }
-    } else if (!props.building.floors || props.building.floors.length === 0) {
-        alert.value = {
-            title: '請選擇樓層',
-            text: '您必須先選擇一個樓層才能進行繪圖。',
-            type: 'warning',
-        }
+    } else {
+        emit('createModel', 'floor', {}, props.building, 'building', `/buildings/${props.building.id}/floors`)
     }
 })
 </script>
@@ -818,25 +929,32 @@ onMounted(() => {
                 </div>
 
                 <div class="mb-4 d-flex justify-start align-center">
-                    <v-switch v-model="drawingTools.snapToGrid" class="me-4" label="對齊網格" color="primary"
-                        hide-details></v-switch>
-                    <v-switch v-model="drawingTools.orthographicMode" class="me-4" label="正交模式" color="primary"
-                        hide-details></v-switch>
-                </div>
-
-                <div class="d-flex justify-start align-center">
-                    <v-select v-model="drawingTools.scale" :items="drawingTools.scaleOptions" class="me-4" label="比例尺"
-                        prepend-icon="mdi-ruler" variant="outlined" density="compact" hide-details>
+                    <v-select v-model="drawingTools.selectedFloor.scale" :items="drawingTools.scaleOptions" label="比例尺"
+                        prepend-icon="mdi-ruler" variant="outlined" hide-details
+                        @update:model-value="emit('updateModel', 'floor', drawingTools.selectedFloor, props.building, `/buildings/${props.building.id}/floors/${drawingTools.selectedFloor.id}`)">
                     </v-select>
-                    <v-btn-group class="me-4" variant="outlined" density="compact" divided>
+                    <v-spacer></v-spacer>
+                    <v-btn-group variant="outlined" divided>
                         <v-btn prepend-icon="mdi-magnify-plus" @click="zoomIn">放大</v-btn>
                         <v-btn prepend-icon="mdi-magnify-minus" @click="zoomOut">縮小</v-btn>
                         <v-btn prepend-icon="mdi-fit-to-screen" @click="resetZoom">重置</v-btn>
                         <v-btn prepend-icon="mdi-crosshairs" color="primary" @click="resetPan">回到原點</v-btn>
                     </v-btn-group>
-                    <v-btn-group variant="outlined" density="compact" divided>
-                        <v-btn color="success" prepend-icon="mdi-check" @click="finishDrawing">完成繪圖</v-btn>
-                        <v-btn color="error" prepend-icon="mdi-delete" @click="cancelDrawing">取消繪圖</v-btn>
+                </div>
+
+                <div class="mb-4 d-flex justify-start align-center">
+                    <v-switch v-model="drawingTools.snapToGrid" class="me-4" label="對齊網格" color="primary"
+                        hide-details></v-switch>
+                    <v-switch v-model="drawingTools.orthographicMode" class="me-4" label="正交模式" color="primary"
+                        hide-details></v-switch>
+
+                    <v-spacer></v-spacer>
+
+                    <v-btn-group variant="outlined" divided>
+                        <v-btn color="success" prepend-icon="mdi-check" @click="finishDrawing"
+                            :disabled="!isDrawing">完成繪圖</v-btn>
+                        <v-btn color="error" prepend-icon="mdi-delete" @click="cancelDrawing"
+                            :disabled="!isDrawing">取消繪圖</v-btn>
                     </v-btn-group>
                 </div>
             </v-card-text>
@@ -852,7 +970,7 @@ onMounted(() => {
             </v-col>
             <v-col>
                 <v-chip prepend-icon="mdi-ruler" color="warning" variant="text">
-                    比例: 1px = {{ drawingTools.scale }} cm
+                    比例: 1px = {{ drawingTools.selectedFloor?.scale }} cm
                 </v-chip>
             </v-col>
             <v-col>

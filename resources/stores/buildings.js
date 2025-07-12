@@ -1,5 +1,10 @@
 import { defineStore } from "pinia";
 
+const BUILDING = localStorage.getItem("building-project");
+if (!BUILDING || BUILDING == "null" || BUILDING == "undefined") {
+    localStorage.removeItem("building-project");
+}
+
 export const useBuildingsStore = defineStore("buildings", {
     state: () => ({
         project: JSON.parse(localStorage.getItem("building-project")) || null,

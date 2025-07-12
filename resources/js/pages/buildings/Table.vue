@@ -22,31 +22,39 @@ function removeCoordinate(type, space, index) {
     space.coordinates.splice(index, 1)
 }
 
-function calCoordinates(type, space, inputType, value) {
+function calCoordinatesAndArea(type, space, inputType = null, value = null) {
     if (!space.coordinates) {
         space.coordinates = []
     }
 
-    while (space.coordinates.length < 4) {
-        space.coordinates.push({ x: 0, y: 0 })
+    if (inputType && value) {
+        while (space.coordinates.length < 4) {
+            space.coordinates.push({ x: 0, y: 0 })
+        }
+
+        if (space.coordinates.length > 4) {
+            space.coordinates.splice(4)
+        }
+
+        // length: x, width: y
+        const half = value / 2
+        if (inputType === "x") {
+            space.coordinates[0].x = -half
+            space.coordinates[1].x = half
+            space.coordinates[2].x = half
+            space.coordinates[3].x = -half
+        } else if (inputType === "y") {
+            space.coordinates[0].y = half
+            space.coordinates[1].y = half
+            space.coordinates[2].y = -half
+            space.coordinates[3].y = -half
+        }
     }
 
-    if (space.coordinates.length > 4) {
-        space.coordinates.splice(4)
-    }
-
-    // length: x, depth: y
-    const half = value / 2
-    if (inputType === "x") {
-        space.coordinates[0].x = -half
-        space.coordinates[1].x = half
-        space.coordinates[2].x = half
-        space.coordinates[3].x = -half
-    } else if (inputType === "y") {
-        space.coordinates[0].y = half
-        space.coordinates[1].y = half
-        space.coordinates[2].y = -half
-        space.coordinates[3].y = -half
+    if (type === "floor" || type === "unit" || type === "room") {
+        if (space['length'] && space.width) {
+            space.area = space['length'] * space.width
+        }
     }
 }
 </script>
@@ -68,6 +76,21 @@ function calCoordinates(type, space, inputType, value) {
             <v-card-text>
                 <v-row>
                     <v-col>
+                        樓層長度(cm):
+                        <v-number-input v-model="floor['length']" variant="outlined" :precision="null" hide-details
+                            :disabled="props.building.input_method == 'draw'"
+                            @update:modelValue="calCoordinatesAndArea('floor', floor, 'x', floor['length'])"></v-number-input>
+                    </v-col>
+                    <v-col>
+                        樓層寬度(cm):
+                        <v-number-input v-model="floor.width" variant="outlined" :precision="null" hide-details
+                            :disabled="props.building.input_method == 'draw'"
+                            @update:modelValue="calCoordinatesAndArea('floor', floor, 'y', floor.width)"></v-number-input>
+                    </v-col>
+                </v-row>
+
+                <v-row class="mb-4">
+                    <v-col>
                         樓層高度(cm):
                         <v-number-input v-model="floor.height" variant="outlined" :precision="null"
                             hide-details></v-number-input>
@@ -79,48 +102,44 @@ function calCoordinates(type, space, inputType, value) {
                     </v-col>
                 </v-row>
 
-                <v-row>
+                <v-row v-if="props.building.input_method == 'draw'" class="mb-4">
                     <v-col>
-                        注意：寬度(X)和深度(Y)僅用於計算坐標，實際坐標需要手動調整。
+                        比例尺:
+                        <v-select v-model="floor.scale" :items="[1, 10, 100]" hide-details></v-select>
                     </v-col>
                 </v-row>
 
-                <v-row class="my-4" no-gutters>
-                    <v-col>
-                        <v-number-input v-model="floor.x" variant="outlined" :precision="null" label="寬度(cm)"
-                            density="compact" hide-details
-                            @update:modelValue="calCoordinates('floor', floor, 'x', floor.x)"></v-number-input>
-                    </v-col>
-                    <v-col>
-                        <v-number-input v-model="floor.y" variant="outlined" :precision="null" label="深度(cm)"
-                            density="compact" hide-details
-                            @update:modelValue="calCoordinates('floor', floor, 'y', floor.y)"></v-number-input>
-                    </v-col>
-                </v-row>
+                <!-- 
+                    <v-row>
+                        <v-col>
+                            注意：寬度(X)和深度(Y)僅用於計算坐標，實際坐標需要手動調整。
+                        </v-col>
+                    </v-row>
 
-                <v-row v-for="(coordinate, index) in floor.coordinates" :key="index" no-gutters>
-                    <v-col cols="2" class="d-flex align-center justify-start text-h6 font-weight-bold">
-                        坐標 {{ index + 1 }}:
-                    </v-col>
-                    <v-col>
-                        <v-number-input v-model="coordinate.x" variant="outlined" :precision="null" label="X"
-                            density="compact" hide-details></v-number-input>
-                    </v-col>
-                    <v-col>
-                        <v-number-input v-model="coordinate.y" variant="outlined" :precision="null" label="Y"
-                            density="compact" hide-details></v-number-input>
-                    </v-col>
-                    <v-col cols="1" class="d-flex align-center justify-end">
-                        <v-btn variant="text" icon="mdi-delete"
-                            @click="removeCoordinate('floor', floor, index)"></v-btn>
-                    </v-col>
-                </v-row>
+                    <v-row v-for="(coordinate, index) in floor.coordinates" :key="index" no-gutters>
+                        <v-col cols="2" class="d-flex align-center justify-start text-h6 font-weight-bold">
+                            坐標 {{ index + 1 }}:
+                        </v-col>
+                        <v-col>
+                            <v-number-input v-model="coordinate.x" variant="outlined" :precision="null" label="X"
+                                density="compact" hide-details></v-number-input>
+                        </v-col>
+                        <v-col>
+                            <v-number-input v-model="coordinate.y" variant="outlined" :precision="null" label="Y"
+                                density="compact" hide-details></v-number-input>
+                        </v-col>
+                        <v-col cols="1" class="d-flex align-center justify-end">
+                            <v-btn variant="text" icon="mdi-delete"
+                                @click="removeCoordinate('floor', floor, index)"></v-btn>
+                        </v-col>
+                    </v-row>
 
-                <v-row class="mb-4">
-                    <v-col class="d-flex align-center justify-end">
-                        <v-btn @click="addCoordinate('floor', floor)">新增坐標</v-btn>
-                    </v-col>
-                </v-row>
+                    <v-row class="mb-4">
+                        <v-col class="d-flex align-center justify-end">
+                            <v-btn @click="addCoordinate('floor', floor)">新增坐標</v-btn>
+                        </v-col>
+                    </v-row> 
+                -->
 
                 <v-expansion-panels>
                     <v-expansion-panel>
@@ -142,65 +161,74 @@ function calCoordinates(type, space, inputType, value) {
                                 <v-card-text>
                                     <v-row>
                                         <v-col>
-                                            單位高度(cm):
-                                            <v-number-input v-model="unit.height" variant="outlined"
-                                                :precision="null"></v-number-input>
+                                            單位長度(cm):
+                                            <v-number-input v-model="unit['length']" variant="outlined"
+                                                :precision="null" density="compact" hide-details
+                                                :disabled="props.building.input_method == 'draw'"
+                                                @update:modelValue="calCoordinatesAndArea('unit', unit, 'x', unit['length'])"></v-number-input>
                                         </v-col>
                                         <v-col>
-                                            單位面積(cm²):
-                                            <v-number-input v-model="unit.area" variant="outlined"
-                                                :precision="null"></v-number-input>
-                                        </v-col>
-                                        <v-col>
-                                            單位角度(°):
-                                            <v-number-input v-model="unit.angle" variant="outlined"
-                                                :precision="null"></v-number-input>
+                                            單位寬度(cm):
+                                            <v-number-input v-model="unit.width" variant="outlined" :precision="null"
+                                                density="compact" hide-details
+                                                :disabled="props.building.input_method == 'draw'"
+                                                @update:modelValue="calCoordinatesAndArea('unit', unit, 'y', unit.width)"></v-number-input>
                                         </v-col>
                                     </v-row>
 
                                     <v-row>
                                         <v-col>
-                                            注意：寬度(X)和深度(Y)僅用於計算坐標，實際坐標需要手動調整。
-                                        </v-col>
-                                    </v-row>
-
-                                    <v-row class="my-4" no-gutters>
-                                        <v-col>
-                                            <v-number-input v-model="unit.x" variant="outlined" :precision="null"
-                                                label="寬度(cm)" density="compact" hide-details
-                                                @update:modelValue="calCoordinates('unit', unit, 'x', unit.x)"></v-number-input>
+                                            單位高度(cm):
+                                            <v-number-input v-model="unit.height" variant="outlined" :precision="null"
+                                                hide-details></v-number-input>
                                         </v-col>
                                         <v-col>
-                                            <v-number-input v-model="unit.y" variant="outlined" :precision="null"
-                                                label="深度(cm)" density="compact" hide-details
-                                                @update:modelValue="calCoordinates('unit', unit, 'y', unit.y)"></v-number-input>
-                                        </v-col>
-                                    </v-row>
-
-                                    <v-row v-for="(coordinate, index) in unit.coordinates" :key="index" no-gutters>
-                                        <v-col cols="2"
-                                            class="d-flex align-center justify-start text-h6 font-weight-bold">
-                                            坐標 {{ index + 1 }}:
-                                        </v-col>
-                                        <v-col>
-                                            <v-number-input v-model="coordinate.x" variant="outlined" :precision="null"
-                                                label="X" density="compact" hide-details></v-number-input>
-                                        </v-col>
-                                        <v-col>
-                                            <v-number-input v-model="coordinate.y" variant="outlined" :precision="null"
-                                                label="Y" density="compact" hide-details></v-number-input>
-                                        </v-col>
-                                        <v-col cols="1" class="d-flex align-center justify-end">
-                                            <v-btn variant="text" icon="mdi-delete"
-                                                @click="removeCoordinate('unit', unit, index)"></v-btn>
+                                            單位面積(cm²):
+                                            <v-number-input v-model="unit.area" variant="outlined" :precision="null"
+                                                hide-details></v-number-input>
                                         </v-col>
                                     </v-row>
 
                                     <v-row class="mb-4">
-                                        <v-col class="d-flex align-center justify-end">
-                                            <v-btn @click="addCoordinate('unit', unit)">新增坐標</v-btn>
+                                        <v-col>
+                                            單位角度(°):
+                                            <v-number-input v-model="unit.angle" variant="outlined" :precision="null"
+                                                hide-details></v-number-input>
                                         </v-col>
                                     </v-row>
+
+                                    <!--
+                                        <v-row>
+                                            <v-col>
+                                                注意：寬度(X)和深度(Y)僅用於計算坐標，實際坐標需要手動調整。
+                                            </v-col>
+                                        </v-row>
+
+                                        <v-row v-for="(coordinate, index) in unit.coordinates" :key="index" no-gutters>
+                                            <v-col cols="2"
+                                                class="d-flex align-center justify-start text-h6 font-weight-bold">
+                                                坐標 {{ index + 1 }}:
+                                            </v-col>
+                                            <v-col>
+                                                <v-number-input v-model="coordinate.x" variant="outlined" :precision="null"
+                                                    label="X" density="compact" hide-details></v-number-input>
+                                            </v-col>
+                                            <v-col>
+                                                <v-number-input v-model="coordinate.y" variant="outlined" :precision="null"
+                                                    label="Y" density="compact" hide-details></v-number-input>
+                                            </v-col>
+                                            <v-col cols="1" class="d-flex align-center justify-end">
+                                                <v-btn variant="text" icon="mdi-delete"
+                                                    @click="removeCoordinate('unit', unit, index)"></v-btn>
+                                            </v-col>
+                                        </v-row>
+
+                                        <v-row class="mb-4">
+                                            <v-col class="d-flex align-center justify-end">
+                                                <v-btn @click="addCoordinate('unit', unit)">新增坐標</v-btn>
+                                            </v-col>
+                                        </v-row>
+                                    -->
 
                                     <v-expansion-panels>
                                         <v-expansion-panel>
@@ -223,70 +251,175 @@ function calCoordinates(type, space, inputType, value) {
                                                     <v-card-text>
                                                         <v-row>
                                                             <v-col>
-                                                                房間高度(cm):
-                                                                <v-number-input v-model="room.height" variant="outlined"
-                                                                    :precision="null"></v-number-input>
+                                                                房間長度(cm):
+                                                                <v-number-input v-model="room['length']"
+                                                                    variant="outlined" :precision="null"
+                                                                    density="compact" hide-details
+                                                                    :disabled="props.building.input_method == 'draw'"
+                                                                    @update:modelValue="calCoordinatesAndArea('room', room, 'x', room['length'])"></v-number-input>
                                                             </v-col>
                                                             <v-col>
-                                                                房間面積(cm²):
-                                                                <v-number-input v-model="room.area" variant="outlined"
-                                                                    :precision="null"></v-number-input>
-                                                            </v-col>
-                                                            <v-col>
-                                                                房間角度(°):
-                                                                <v-number-input v-model="room.angle" variant="outlined"
-                                                                    :precision="null"></v-number-input>
+                                                                房間寬度(cm):
+                                                                <v-number-input v-model="room.width" variant="outlined"
+                                                                    :precision="null" density="compact" hide-details
+                                                                    :disabled="props.building.input_method == 'draw'"
+                                                                    @update:modelValue="calCoordinatesAndArea('room', room, 'y', room.width)"></v-number-input>
                                                             </v-col>
                                                         </v-row>
 
                                                         <v-row>
                                                             <v-col>
-                                                                注意：寬度(X)和深度(Y)僅用於計算坐標，實際坐標需要手動調整。
-                                                            </v-col>
-                                                        </v-row>
-
-                                                        <v-row class="my-4" no-gutters>
-                                                            <v-col>
-                                                                <v-number-input v-model="room.x" variant="outlined"
-                                                                    :precision="null" label="寬度(cm)" density="compact"
-                                                                    hide-details
-                                                                    @update:modelValue="calCoordinates('room', room, 'x', room.x)"></v-number-input>
+                                                                房間高度(cm):
+                                                                <v-number-input v-model="room.height" variant="outlined"
+                                                                    :precision="null" hide-details></v-number-input>
                                                             </v-col>
                                                             <v-col>
-                                                                <v-number-input v-model="room.y" variant="outlined"
-                                                                    :precision="null" label="深度(cm)" density="compact"
-                                                                    hide-details
-                                                                    @update:modelValue="calCoordinates('room', room, 'y', room.y)"></v-number-input>
-                                                            </v-col>
-                                                        </v-row>
-
-                                                        <v-row v-for="(coordinate, index) in room.coordinates"
-                                                            :key="index" no-gutters>
-                                                            <v-col cols="2"
-                                                                class="d-flex align-center justify-start text-h6 font-weight-bold">
-                                                                坐標 {{ index + 1 }}:
-                                                            </v-col>
-                                                            <v-col>
-                                                                <v-number-input v-model="coordinate.x"
-                                                                    variant="outlined" :precision="null" label="X"
-                                                                    density="compact" hide-details></v-number-input>
-                                                            </v-col>
-                                                            <v-col>
-                                                                <v-number-input v-model="coordinate.y"
-                                                                    variant="outlined" :precision="null" label="Y"
-                                                                    density="compact" hide-details></v-number-input>
-                                                            </v-col>
-                                                            <v-col cols="1" class="d-flex align-center justify-end">
-                                                                <v-btn variant="text" icon="mdi-delete"
-                                                                    @click="removeCoordinate('room', room, index)"></v-btn>
+                                                                房間面積(cm²):
+                                                                <v-number-input v-model="room.area" variant="outlined"
+                                                                    :precision="null" hide-details></v-number-input>
                                                             </v-col>
                                                         </v-row>
 
                                                         <v-row class="mb-4">
-                                                            <v-col class="d-flex align-center justify-end">
-                                                                <v-btn @click="addCoordinate('room', room)">新增坐標</v-btn>
+                                                            <v-col>
+                                                                房間角度(°):
+                                                                <v-number-input v-model="room.angle" variant="outlined"
+                                                                    :precision="null" hide-details></v-number-input>
                                                             </v-col>
                                                         </v-row>
+
+                                                        <!--
+                                                            <v-row>
+                                                                <v-col>
+                                                                    注意：寬度(X)和深度(Y)僅用於計算坐標，實際坐標需要手動調整。
+                                                                </v-col>
+                                                            </v-row>
+
+                                                            <v-row v-for="(coordinate, index) in room.coordinates"
+                                                                :key="index" no-gutters>
+                                                                <v-col cols="2"
+                                                                    class="d-flex align-center justify-start text-h6 font-weight-bold">
+                                                                    坐標 {{ index + 1 }}:
+                                                                </v-col>
+                                                                <v-col>
+                                                                    <v-number-input v-model="coordinate.x"
+                                                                        variant="outlined" :precision="null" label="X"
+                                                                        density="compact" hide-details></v-number-input>
+                                                                </v-col>
+                                                                <v-col>
+                                                                    <v-number-input v-model="coordinate.y"
+                                                                        variant="outlined" :precision="null" label="Y"
+                                                                        density="compact" hide-details></v-number-input>
+                                                                </v-col>
+                                                                <v-col cols="1" class="d-flex align-center justify-end">
+                                                                    <v-btn variant="text" icon="mdi-delete"
+                                                                        @click="removeCoordinate('room', room, index)"></v-btn>
+                                                                </v-col>
+                                                            </v-row>
+
+                                                            <v-row class="mb-4">
+                                                                <v-col class="d-flex align-center justify-end">
+                                                                    <v-btn @click="addCoordinate('room', room)">新增坐標</v-btn>
+                                                                </v-col>
+                                                            </v-row>
+                                                        -->
+
+                                                        <v-expansion-panels>
+                                                            <v-expansion-panel>
+                                                                <v-expansion-panel-title
+                                                                    class="text-h6 font-weight-bold">
+                                                                    Walls
+                                                                </v-expansion-panel-title>
+                                                                <v-expansion-panel-text>
+                                                                    <v-card v-for="(wall, wallIndex) in room.walls"
+                                                                        :key="wall.id" class="mb-4" variant="outlined">
+                                                                        <v-card-title class="d-flex align-center">
+                                                                            Wall &nbsp; {{ wallIndex + 1 }}
+                                                                        </v-card-title>
+                                                                        <v-card-text>
+                                                                            <v-row>
+                                                                                <v-col>
+                                                                                    牆長度(cm):
+                                                                                    <v-number-input
+                                                                                        v-model="wall.length"
+                                                                                        variant="outlined"
+                                                                                        :precision="null" hide-details
+                                                                                        readonly></v-number-input>
+                                                                                </v-col>
+                                                                                <v-col>
+                                                                                    牆高度(cm):
+                                                                                    <v-number-input
+                                                                                        v-model="wall.height"
+                                                                                        variant="outlined"
+                                                                                        :precision="null" hide-details
+                                                                                        readonly></v-number-input>
+                                                                                </v-col>
+                                                                            </v-row>
+
+                                                                            <v-row>
+                                                                                <v-col>
+                                                                                    牆角度(°):
+                                                                                    <v-number-input v-model="wall.angle"
+                                                                                        variant="outlined"
+                                                                                        :precision="null"
+                                                                                        hide-details></v-number-input>
+                                                                                </v-col>
+                                                                            </v-row>
+
+                                                                            <v-row>
+                                                                                <v-col
+                                                                                    class="mb-4 d-flex align-center justify-end">
+                                                                                    <v-btn color="primary"
+                                                                                        @click="emit('createModel', 'window', {}, wall, 'wall', `/buildings/${props.building.id}/floors/${floor.id}/units/${unit.id}/rooms/${room.id}/walls/${wall.id}/windows`)">
+                                                                                        新增窗戶
+                                                                                    </v-btn>
+                                                                                </v-col>
+                                                                            </v-row>
+
+                                                                            <v-row v-if="wall.windows.length > 0"
+                                                                                class="mb-4">
+                                                                                <v-col>
+                                                                                    <h1
+                                                                                        class="text-h6 font-weight-bold">
+                                                                                        Windows
+                                                                                    </h1>
+                                                                                </v-col>
+                                                                            </v-row>
+                                                                            <v-row
+                                                                                v-for="(window, windowIndex) in wall.windows"
+                                                                                :key="windowIndex" no-gutters>
+                                                                                <v-col cols="2"
+                                                                                    class="d-flex align-center justify-start text-h6 font-weight-bold">
+                                                                                    窗戶 {{ windowIndex + 1 }}:
+                                                                                </v-col>
+                                                                                <v-col>
+                                                                                    <v-number-input
+                                                                                        v-model="window.length"
+                                                                                        variant="outlined"
+                                                                                        :precision="null" label="長度"
+                                                                                        density="compact" hide-details>
+                                                                                    </v-number-input>
+                                                                                </v-col>
+                                                                                <v-col>
+                                                                                    <v-number-input
+                                                                                        v-model="window.height"
+                                                                                        variant="outlined"
+                                                                                        :precision="null" label="高度"
+                                                                                        density="compact" hide-details>
+                                                                                    </v-number-input>
+                                                                                </v-col>
+                                                                                <v-col cols="1"
+                                                                                    class="d-flex align-center justify-end">
+                                                                                    <v-btn variant="text"
+                                                                                        icon="mdi-delete"
+                                                                                        @click="emit('deleteModel', 'window', window, wall, `/buildings/${props.building.id}/floors/${floor.id}/units/${unit.id}/rooms/${room.id}/walls/${wall.id}/windows/${window.id}`)"></v-btn>
+                                                                                </v-col>
+                                                                            </v-row>
+                                                                        </v-card-text>
+                                                                    </v-card>
+                                                                </v-expansion-panel-text>
+                                                            </v-expansion-panel>
+                                                        </v-expansion-panels>
                                                     </v-card-text>
                                                 </v-card>
                                                 <v-btn class="float-right" color="primary"

@@ -20,7 +20,9 @@ const nameMap = {
     building: '建築物',
     floor: '樓層',
     unit: '單位',
-    room: '房間'
+    room: '房間',
+    wall: '牆',
+    window: '窗戶',
 }
 
 const snackbar = ref(false)
@@ -32,12 +34,21 @@ async function resetProject() {
     building.value.address = defaultBuilding.address || ''
     building.value.angle = defaultBuilding.angle || 0
     building.value.orientation = changeAngle(defaultBuilding.angle, building)
+    building.value.input_method = defaultBuilding.input_method || 'draw'
 }
 
 function updateProject() {
     if (!building.value.name) {
         alert('請填寫名稱')
         return
+    }
+
+    if (building.value.input_method === 'table' && defaultBuilding.input_method === 'draw') {
+        if (!confirm('切換到表格輸入後，不能再切換回繪圖輸入，是否繼續？')) {
+            return
+        }
+        defaultBuilding.input_method = 'table'
+        inputMethod.value = 'table'
     }
 
     axios.patch(`/buildings/${building.value.id}`, building.value)
@@ -50,7 +61,7 @@ function updateProject() {
         })
         .catch(error => {
             console.error('更新專案失敗:', error)
-            snackbarText.value = '專案更新失敗，請重試'
+            snackbarText.value = '專案更新失敗，請刷新頁面後重試'
             snackbarColor.value = 'error'
             snackbar.value = true
         })
@@ -76,7 +87,10 @@ function createModel(type, model, parent, parentType, route) {
         [`${parentType}_id`]: parent.id,
         [`${type}_number`]: index,
         height: model.height || null,
+        length: model['length'] || null,
+        width: model.width || null,
         area: model.area || null,
+        scale: model.scale || 1.0,
         angle: model.angle || parent.angle || building.value.angle || null,
         coordinates: model.coordinates || [],
     })
