@@ -6,7 +6,7 @@ class BuildingController extends Controller
 {
     public function index()
     {
-        $buildings = auth()->user()->buildings()->with('floors.units.rooms')->get();
+        $buildings = auth()->user()->buildings()->with('floors.units.rooms.walls.windows')->get();
 
         return view('building.index', [
             'buildings' => $buildings,
@@ -34,7 +34,7 @@ class BuildingController extends Controller
 
     public function show($building)
     {
-        $building->load('floors.units.rooms');
+        $building->load('floors.units.rooms.walls.windows');
 
         return response()->json($building);
     }
@@ -42,7 +42,7 @@ class BuildingController extends Controller
     public function edit($building)
     {
         return view('building.edit', [
-            'building' => $building->load('floors.units.rooms'),
+            'building' => $building->load('floors.units.rooms.walls.windows'),
         ]);
     }
 
@@ -57,7 +57,7 @@ class BuildingController extends Controller
 
         $building->update(request()->only(['name', 'address', 'angle', 'input_method']));
 
-        return response()->json($building);
+        return response()->json($building->load('floors.units.rooms.walls.windows'), 200);
     }
 
     public function destroy($building)

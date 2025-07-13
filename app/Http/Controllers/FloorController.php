@@ -6,7 +6,7 @@ class FloorController extends Controller
 {
     public function index($building)
     {
-        $floors = $building->floors()->with('units.rooms')->get();
+        $floors = $building->floors()->with('units.rooms.walls.windows')->get();
 
         return response()->json($floors);
     }
@@ -30,7 +30,7 @@ class FloorController extends Controller
 
     public function show($building, $floor)
     {
-        $floor->load('units.rooms');
+        $floor->load('units.rooms.walls.windows');
 
         return response()->json($floor);
     }
@@ -49,7 +49,7 @@ class FloorController extends Controller
 
         $floor->update(request()->only(['floor_number', 'height', 'length', 'width', 'scale', 'area', 'coordinates']));
 
-        return response()->json($floor);
+        return response()->json($floor->load('units.rooms.walls.windows'), 200);
     }
 
     public function destroy($building, $floor)

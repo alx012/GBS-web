@@ -6,7 +6,7 @@ class UnitController extends Controller
 {
     public function index($building, $floor)
     {
-        $units = $floor->units()->with('rooms')->get();
+        $units = $floor->units()->with('rooms.walls.windows')->get();
 
         return response()->json($units);
     }
@@ -30,7 +30,7 @@ class UnitController extends Controller
 
     public function show($building, $floor, $unit)
     {
-        $unit->load('rooms');
+        $unit->load('rooms.walls.windows');
 
         return response()->json($unit);
     }
@@ -49,7 +49,7 @@ class UnitController extends Controller
 
         $unit->update(request()->only(['unit_number', 'area', 'coordinates', 'height', 'length', 'width', 'angle']));
 
-        return response()->json($unit);
+        return response()->json($unit->load('rooms.walls.windows'), 200);
     }
 
     public function destroy($building, $floor, $unit)

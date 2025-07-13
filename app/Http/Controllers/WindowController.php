@@ -8,55 +8,47 @@ use Illuminate\Http\Request;
 
 class WindowController extends Controller
 {
-    public function index()
+    public function index($building, $floor, $unit, $room, $wall)
     {
-        $windows = Window::with('wall.room.unit.floor.building')->get();
+        $windows = $wall->windows()->get();
 
         return response()->json($windows);
     }
 
-    public function store(Request $request)
+    public function store($building, $floor, $unit, $room, $wall)
     {
-        $request->validate([
-            'wall_id' => 'required|exists:walls,id',
+        request()->validate([
             'height' => 'nullable|numeric|min:0',
             'length' => 'nullable|numeric|min:0',
             'area' => 'nullable|numeric|min:0',
             'angle' => 'nullable|numeric|min:0|max:360',
         ]);
 
-        $data = $request->only(['height', 'length', 'area', 'angle']);
-
-        $wall = Wall::findOrFail($request->input('wall_id'));
-        $window = $wall->windows()->create($data);
-
-        return response()->json($window->load('wall'), 201);
-    }
-
-    public function show(Window $window)
-    {
-        $window->load('wall.room.unit.floor.building');
+        $window = $wall->windows()->create(request()->only(['height', 'length', 'area', 'angle']));
 
         return response()->json($window);
     }
 
-    public function update(Request $request, Window $window)
+    public function show($building, $floor, $unit, $room, $wall, $window)
     {
-        $request->validate([
+        return response()->json($window);
+    }
+
+    public function update($building, $floor, $unit, $room, $wall, $window)
+    {
+        request()->validate([
             'height' => 'nullable|numeric|min:0',
             'length' => 'nullable|numeric|min:0',
             'area' => 'nullable|numeric|min:0',
             'angle' => 'nullable|numeric|min:0|max:360',
         ]);
 
-        $data = $request->only(['height', 'length', 'area', 'angle']);
-
-        $window->update($data);
+        $window->update(request()->only(['height', 'length', 'area', 'angle']));
 
         return response()->json($window->load('wall'));
     }
 
-    public function destroy(Window $window)
+    public function destroy($building, $floor, $unit, $room, $wall, $window)
     {
         $window->delete();
 

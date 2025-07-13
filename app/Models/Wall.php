@@ -17,7 +17,7 @@ class Wall extends Model
         'length',
         'area',
         'angle',
-        'edge_coordinates',
+        'coordinates',
     ];
 
     protected $casts = [
@@ -25,7 +25,7 @@ class Wall extends Model
         'length' => 'decimal:2',
         'area' => 'decimal:2',
         'angle' => 'decimal:2',
-        'edge_coordinates' => 'array',
+        'coordinates' => 'array',
     ];
 
     protected $appends = ['orientation'];

@@ -18,7 +18,7 @@ class WallFactory extends Factory
             'length' => $this->faker->randomFloat(2, 1.0, 8.0),
             'area' => $this->faker->randomFloat(2, 5.0, 30.0),
             'angle' => $angle,
-            'edge_coordinates' => [
+            'coordinates' => [
                 'start' => ['x' => 0, 'y' => 0, 'z' => 0],
                 'end' => ['x' => $this->faker->randomFloat(2, 1.0, 8.0), 'y' => 0, 'z' => 0],
             ],

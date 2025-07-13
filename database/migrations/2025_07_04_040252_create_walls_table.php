@@ -18,7 +18,7 @@ return new class extends Migration
             $table->decimal('length', 8, 2)->nullable();
             $table->decimal('area', 10, 2)->nullable();
             $table->decimal('angle', 5, 2)->nullable();
-            $table->json('edge_coordinates')->nullable();
+            $table->json('coordinates')->nullable();
             $table->timestamps();
         });
     }
