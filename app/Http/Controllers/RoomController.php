@@ -99,7 +99,7 @@ class RoomController extends Controller
                         'coordinates' => [$start, $end],
                     ];
                 }
-                if (!empty($newWalls)) {
+                if (! empty($newWalls)) {
                     $room->walls()->createMany($newWalls);
                 }
             } else {

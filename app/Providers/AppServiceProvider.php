@@ -26,5 +26,7 @@ class AppServiceProvider extends ServiceProvider
         Route::model('unit', \App\Models\Unit::class);
         Route::model('wall', \App\Models\Wall::class);
         Route::model('window', \App\Models\Window::class);
+        Route::model('level', \App\Models\Level::class);
+        Route::model('filter', \App\Models\Filter::class);
     }
 }

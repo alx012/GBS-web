@@ -48,4 +48,9 @@ class User extends Authenticatable
     {
         return $this->hasMany(Building::class);
     }
+
+    public function levels(): HasMany
+    {
+        return $this->hasMany(Level::class);
+    }
 }

@@ -14,7 +14,7 @@ return new class extends Migration
         Schema::create('units', function (Blueprint $table) {
             $table->id();
             $table->foreignId('floor_id')->constrained()->onDelete('cascade');
-            $table->string('unit_number')->nullable();
+            $table->integer('unit_number')->nullable();
             $table->decimal('height', 8, 2)->nullable();
             $table->decimal('length', 8, 2)->nullable();
             $table->decimal('width', 8, 2)->nullable();

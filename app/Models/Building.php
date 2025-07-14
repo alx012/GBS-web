@@ -30,6 +30,11 @@ class Building extends Model
         return $this->hasMany(Floor::class);
     }
 
+    public function levels(): HasMany
+    {
+        return $this->hasMany(Level::class);
+    }
+
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);

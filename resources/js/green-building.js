@@ -29,6 +29,9 @@ import BuildingCreate from "./pages/buildings/Create.vue";
 import BuildingBrowse from "./pages/buildings/Browse.vue";
 import BuildingEdit from "./pages/buildings/Edit.vue";
 
+import ProjectLevelsIndex from "./pages/project-levels/Index.vue";
+import ProjectLevelsEdit from "./pages/project-levels/Edit.vue";
+
 const savedLocale = localStorage.getItem("locale") || "zhHant";
 const i18n = createI18n({
     legacy: false,
@@ -83,6 +86,8 @@ const app = createApp({
         BuildingCreate,
         BuildingBrowse,
         BuildingEdit,
+        ProjectLevelsIndex,
+        ProjectLevelsEdit,
     },
 });
 

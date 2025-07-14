@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\BuildingController;
 use App\Http\Controllers\FloorController;
+use App\Http\Controllers\ProjectLevelController;
 use App\Http\Controllers\RoomController;
 use App\Http\Controllers\UnitController;
 use App\Http\Controllers\UserController;
@@ -53,12 +54,12 @@ Route::middleware('auth')->group(function () {
         Route::get('', 'index');
         Route::get('create', 'create');
         Route::post('', 'store');
-        Route::get('{building}', 'show')->middleware('building.owner');
-        Route::get('{building}/edit', 'edit')->middleware('building.owner');
-        Route::match(['put', 'patch'], '{building}', 'update')->middleware('building.owner');
-        Route::delete('{building}', 'destroy')->middleware('building.owner');
+        Route::get('{building}', 'show')->middleware('owner');
+        Route::get('{building}/edit', 'edit')->middleware('owner');
+        Route::match(['put', 'patch'], '{building}', 'update')->middleware('owner');
+        Route::delete('{building}', 'destroy')->middleware('owner');
 
-        Route::controller(FloorController::class)->middleware('building.owner')->prefix('{building}/floors')->group(function () {
+        Route::controller(FloorController::class)->middleware('owner')->prefix('{building}/floors')->group(function () {
             Route::get('', 'index');
             Route::post('', 'store');
             Route::get('{floor}', 'show');
@@ -95,6 +96,23 @@ Route::middleware('auth')->group(function () {
                         });
                     });
                 });
+            });
+        });
+
+        Route::controller(ProjectLevelController::class)->middleware('owner')->prefix('{building}/project-levels')->group(function () {
+            Route::get('search', 'search');
+            Route::get('get-filtered-costs', 'getFilteredCosts');
+            Route::get('get-field-values', 'getFieldValues');
+
+            Route::get('', 'index');
+            Route::post('', 'store');
+            Route::get('{level}/edit', 'edit');
+            Route::match(['put', 'patch'], '{level}', 'update');
+            Route::delete('{level}', 'destroy');
+
+            Route::prefix('{level}/filters')->group(function () {
+                Route::post('', 'modifyFilters');
+                Route::delete('{filter}', 'destroyFilter');
             });
         });
     });

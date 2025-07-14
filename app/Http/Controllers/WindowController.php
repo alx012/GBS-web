@@ -2,10 +2,6 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\Wall;
-use App\Models\Window;
-use Illuminate\Http\Request;
-
 class WindowController extends Controller
 {
     public function index($building, $floor, $unit, $room, $wall)

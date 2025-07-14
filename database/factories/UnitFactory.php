@@ -14,7 +14,7 @@ class UnitFactory extends Factory
         $angle = $this->faker->numberBetween(0, 360);
 
         return [
-            'unit_number' => $this->faker->randomNumber(3).'號',
+            'unit_number' => $this->faker->randomNumber(3),
             'area' => $this->faker->randomFloat(2, 50, 200),
             'coordinates' => $this->generateUnitCorners(),
             'height' => $this->faker->randomFloat(2, 2.5, 4.0),
