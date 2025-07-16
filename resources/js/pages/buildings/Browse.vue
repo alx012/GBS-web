@@ -2,7 +2,7 @@
 import App from '../../layouts/App.vue'
 import { useI18n } from 'vue-i18n'
 import { ref, watch } from 'vue'
-import { useBuildingsStore } from '../../../stores/buildings.js'
+import { useBuildingsStore } from '@/stores/buildings.js'
 
 const { t: $t } = useI18n()
 const buildingsStore = useBuildingsStore()

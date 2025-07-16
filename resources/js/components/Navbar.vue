@@ -1,7 +1,7 @@
 <script setup>
-import { useLanguageStore } from '../../stores/i18n'
-import { useAuthStore } from '../../stores/auth'
-import { useBuildingsStore } from '../../stores/buildings'
+import { useLanguageStore } from '@/stores/i18n'
+import { useAuthStore } from '@/stores/auth'
+import { useBuildingsStore } from '@/stores/buildings'
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import axios from 'axios'
@@ -35,7 +35,7 @@ const handleLogout = async () => {
 const systems = computed(() => {
     return [
         { title: `${$t('green')}${$t('building')}${$t('performance')}`, value: 'buildings' },
-        { title: $t('urbanClimate'), value: 'urbanclimate' },
+        { title: $t('urbanClimate'), value: 'urban-climates' },
         { title: `${$t('project')}${$t('badge')}`, value: 'project-levels' }
     ]
 })

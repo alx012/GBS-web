@@ -5,6 +5,8 @@ use App\Http\Controllers\FloorController;
 use App\Http\Controllers\ProjectLevelController;
 use App\Http\Controllers\RoomController;
 use App\Http\Controllers\UnitController;
+use App\Http\Controllers\UrbanClimateController;
+use App\Http\Controllers\UrbanClimateShapeController;
 use App\Http\Controllers\UserController;
 use App\Http\Controllers\WallController;
 use App\Http\Controllers\WindowController;
@@ -113,6 +115,29 @@ Route::middleware('auth')->group(function () {
             Route::prefix('{level}/filters')->group(function () {
                 Route::post('', 'modifyFilters');
                 Route::delete('{filter}', 'destroyFilter');
+            });
+        });
+
+        Route::controller(UrbanClimateController::class)->middleware('owner')->prefix('{building}/urban-climates')->group(function () {
+            Route::get('', 'index');
+            Route::get('create', 'create');
+            Route::post('', 'store');
+            Route::get('{climate}/edit', 'edit');
+            Route::match(['put', 'patch'], '{climate}', 'update');
+            Route::delete('{climate}', 'destroy');
+
+            Route::prefix('{climate}/filters')->group(function () {
+                Route::post('', 'modifyFilters');
+                Route::delete('{filter}', 'destroyFilter');
+            });
+
+            Route::controller(UrbanClimateShapeController::class)->prefix('{climate}/shapes')->group(function () {
+                Route::get('', 'index');
+                Route::get('create', 'create');
+                Route::post('', 'store');
+                Route::get('{shape}/edit', 'edit');
+                Route::match(['put', 'patch'], '{shape}', 'update');
+                Route::delete('{shape}', 'destroy');
             });
         });
     });

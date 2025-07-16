@@ -9,11 +9,11 @@ import * as components from "vuetify/components";
 import * as directives from "vuetify/directives";
 
 import { createPinia } from "pinia";
-import { useAuthStore } from "../stores/auth";
+import { useAuthStore } from "@/stores/auth";
 import {
     setupGlobalErrorHandling,
     setupNetworkListener,
-} from "../stores/authUtils";
+} from "@/stores/authUtils";
 
 import { zhHant, en } from "vuetify/locale";
 import zh from "../i18n/zhHant.json";
@@ -31,6 +31,10 @@ import BuildingEdit from "./pages/buildings/Edit.vue";
 
 import ProjectLevelsIndex from "./pages/project-levels/Index.vue";
 import ProjectLevelsEdit from "./pages/project-levels/Edit.vue";
+
+import UrbanClimateIndex from "./pages/urban-climates/Index.vue";
+import UrbanClimateCreate from "./pages/urban-climates/Create.vue";
+import UrbanClimateEdit from "./pages/urban-climates/Edit.vue";
 
 const savedLocale = localStorage.getItem("locale") || "zhHant";
 const i18n = createI18n({
@@ -88,6 +92,9 @@ const app = createApp({
         BuildingEdit,
         ProjectLevelsIndex,
         ProjectLevelsEdit,
+        UrbanClimateIndex,
+        UrbanClimateCreate,
+        UrbanClimateEdit,
     },
 });
 

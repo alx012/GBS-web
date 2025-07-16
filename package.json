@@ -16,6 +16,9 @@
     },
     "dependencies": {
         "@turf/turf": "^7.2.0",
+        "leaflet": "^1.9.4",
+        "leaflet-draw": "1.0.2",
+        "osmtogeojson": "^2.0.0",
         "pinia": "^3.0.3",
         "vue-i18n": "^11.1.8"
     }

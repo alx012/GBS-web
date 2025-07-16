@@ -2,7 +2,7 @@
 import axios from 'axios'
 import App from '../../layouts/App.vue'
 import { ref } from 'vue'
-import { useBuildingsStore } from '../../../stores/buildings.js'
+import { useBuildingsStore } from '@/stores/buildings.js'
 
 const buildingsStore = useBuildingsStore()
 

@@ -53,4 +53,9 @@ class User extends Authenticatable
     {
         return $this->hasMany(Level::class);
     }
+
+    public function climates(): HasMany
+    {
+        return $this->hasMany(UrbanClimate::class);
+    }
 }

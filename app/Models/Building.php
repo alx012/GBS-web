@@ -35,6 +35,11 @@ class Building extends Model
         return $this->hasMany(Level::class);
     }
 
+    public function climates(): HasMany
+    {
+        return $this->hasMany(UrbanClimate::class);
+    }
+
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);

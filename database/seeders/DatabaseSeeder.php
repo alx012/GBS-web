@@ -16,6 +16,8 @@ class DatabaseSeeder extends Seeder
 {
     public function run(): void
     {
+        ini_set('memory_limit', '4096M');
+
         $this->call(LevelSeeder::class);
 
         $this->call(FieldTranslationSeeder::class);
