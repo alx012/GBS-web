@@ -51,7 +51,9 @@ async function createLevel() {
 <template>
     <App>
         <v-container>
-            <v-card>
+            <h1 class="mb-4">專案徽章建置</h1>
+
+            <v-card rounded="lg" border>
                 <v-card-title>{{ $t('new') }} {{ $t('project') }}</v-card-title>
                 <v-card-text>
                     <v-text-field v-model="levelName" label="專案名稱" variant="outlined" @keyup.enter="createLevel"

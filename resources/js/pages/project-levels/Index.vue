@@ -18,7 +18,7 @@ const building = ref(buildingData)
 
                 <v-card-text>
                     <v-alert v-if="levels.length == 0" type="warning">
-                        請先創建或選擇綠建築專案，才能查看相關的歷史篩選組別
+                        尚無歷史專案，請創建新專案
                     </v-alert>
 
                     <v-list v-else>
