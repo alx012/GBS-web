@@ -86,10 +86,10 @@ async function handleLogout() {
                 </v-btn>
             </template>
             <v-list>
-                <v-list-item :href="`/buildings/${currentProject?.id}/urban-climates/create`">
+                <v-list-item :href="`/buildings/${currentProject.id}/urban-climates/create`">
                     <v-list-item-title>{{ $t('new') }} {{ $t('project') }}</v-list-item-title>
                 </v-list-item>
-                <v-list-item :href="`/buildings/${currentProject?.id}/urban-climates`">
+                <v-list-item :href="`/buildings/${currentProject.id}/urban-climates`">
                     <v-list-item-title>{{ $t('browse') }} {{ $t('projects') }}</v-list-item-title>
                 </v-list-item>
             </v-list>
@@ -102,19 +102,33 @@ async function handleLogout() {
                 </v-btn>
             </template>
             <v-list>
-                <v-list-item :href="`/buildings/${currentProject?.id}/project-levels/create`">
+                <v-list-item :href="`/buildings/${currentProject.id}/project-levels/create`">
                     <v-list-item-title>{{ $t('new') }} {{ $t('project') }}</v-list-item-title>
                 </v-list-item>
-                <v-list-item :href="`/buildings/${currentProject?.id}/project-levels`">
+                <v-list-item :href="`/buildings/${currentProject.id}/project-levels`">
                     <v-list-item-title>{{ $t('browse') }} {{ $t('projects') }}</v-list-item-title>
                 </v-list-item>
             </v-list>
         </v-menu>
 
-        <v-chip v-if="isProjectSelected" size="large" color="secondary" variant="elevated">
-            {{ $t('currentProject') }}
-            <span class="font-weight-bold">：{{ currentProject.name }}</span>
-        </v-chip>
+        <v-menu v-if="isProjectSelected" open-on-hover>
+            <template #activator="{ props }">
+                <v-btn v-bind="props" rounded="pill" class="text-capitalize" size="large" color="white"
+                    variant="outlined">
+                    {{ $t('currentProject') }}
+                    <span class="font-weight-bold">：{{ currentProject.name }}</span>
+                    <v-icon class="ms-2" size="large">mdi-menu-down</v-icon>
+                </v-btn>
+            </template>
+            <v-list>
+                <v-list-item :href="`/buildings/${currentProject.id}/edit`">
+                    <v-list-item-title>編輯專案</v-list-item-title>
+                </v-list-item>
+                <v-list-item href="/buildings" @click="buildingsStore.clearSelectedProject()">
+                    <v-list-item-title>離開專案</v-list-item-title>
+                </v-list-item>
+            </v-list>
+        </v-menu>
         <v-chip v-else size="large" color="grey-lighten-1" variant="outlined">
             {{ $t('currentProject') }}
             <span class="font-weight-bold">：{{ $t('noProjectSelected') }}</span>
