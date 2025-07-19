@@ -2,118 +2,129 @@
 import { useLanguageStore } from '@/stores/i18n'
 import { useAuthStore } from '@/stores/auth'
 import { useBuildingsStore } from '@/stores/buildings'
-import { computed, ref, watch } from 'vue'
+import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import axios from 'axios'
 
-const { t: $t } = useI18n()
+const { t: $t, locale } = useI18n()
 
 const languageStore = useLanguageStore()
 const authStore = useAuthStore()
 const buildingsStore = useBuildingsStore()
-const showUserMenu = ref(false)
 
-const languages = [
+const isUserMenuVisible = ref(false)
+const snackbar = ref({
+    visible: false,
+    text: '',
+    color: 'error'
+})
+
+const supportedLanguages = [
     { title: '中文', value: 'zhHant' },
     { title: 'English', value: 'en' }
 ]
 
-function changeLanguage(lang) {
+const currentProject = computed(() => buildingsStore.project)
+const isProjectSelected = computed(() => !!currentProject.value?.id)
+
+function setLanguage(lang) {
     languageStore.setLocale(lang)
 }
 
-const handleLogout = async () => {
+async function handleLogout() {
     try {
         await authStore.logout()
-        showUserMenu.value = false
+        isUserMenuVisible.value = false
         window.location.href = '/'
     } catch (error) {
-        console.error('登出失敗:', error)
+        console.error('Logout failed:', error)
+        snackbar.value = {
+            visible: true,
+            text: $t('logoutFailed'),
+            color: 'error'
+        }
     }
 }
-
-const systems = computed(() => {
-    return [
-        { title: `${$t('green')}${$t('building')}${$t('performance')}`, value: 'buildings' },
-        { title: $t('urbanClimate'), value: 'urban-climates' },
-        { title: `${$t('project')}${$t('badge')}`, value: 'project-levels' }
-    ]
-})
-
-const currentProject = computed(() => buildingsStore.project)
 </script>
 
 <template>
+    <v-snackbar v-model="snackbar.visible" :color="snackbar.color" timeout="3000" location="top">
+        {{ snackbar.text }}
+        <template #actions>
+            <v-btn variant="text" @click="snackbar.visible = false">
+                {{ $t('close') }}
+            </v-btn>
+        </template>
+    </v-snackbar>
+
     <v-app-bar app color="primary">
         <div class="px-4">
-            <a class="font-weight-bold text-h5 text-white text-decoration-none" href="/">GreenBuildingStation</a>
+            <a class="font-weight-bold text-h6 text-white text-decoration-none" href="/">
+                GreenBuildingStation
+            </a>
         </div>
 
         <v-menu open-on-hover>
             <template #activator="{ props }">
-                <v-btn v-bind="props" class="text-capitalize" size="large">
-                    {{ systems[0].title }}
+                <v-btn v-bind="props" class="text-capitalize">
+                    {{ `${$t('green')}${$t('building')}${$t('performance')}` }}
                 </v-btn>
             </template>
-
             <v-list>
-                <v-list-item :href="`/${systems[0].value}/create`">
+                <v-list-item href="/buildings/create">
                     <v-list-item-title>{{ $t('new') }} {{ $t('project') }}</v-list-item-title>
                 </v-list-item>
-                <v-list-item :href="`/${systems[0].value}`">
+                <v-list-item href="/buildings">
                     <v-list-item-title>{{ $t('browse') }} {{ $t('projects') }}</v-list-item-title>
                 </v-list-item>
             </v-list>
         </v-menu>
 
-        <v-menu :disabled="!currentProject || !currentProject?.id" open-on-hover>
+        <v-menu :disabled="!isProjectSelected" open-on-hover>
             <template #activator="{ props }">
-                <v-btn v-bind="props" :class="{ 'text-grey-lighten-1': !currentProject || !currentProject?.id }"
-                    class="text-capitalize" size="large">
-                    {{ systems[1].title }}
+                <v-btn v-bind="props" :class="{ 'text-grey-lighten-1': !isProjectSelected }" class="text-capitalize">
+                    {{ $t('urbanClimate') }}
                 </v-btn>
             </template>
-
             <v-list>
-                <v-list-item :href="`/buildings/${currentProject?.id}/${systems[1].value}/create`">
+                <v-list-item :href="`/buildings/${currentProject?.id}/urban-climates/create`">
                     <v-list-item-title>{{ $t('new') }} {{ $t('project') }}</v-list-item-title>
                 </v-list-item>
-                <v-list-item :href="`/buildings/${currentProject?.id}/${systems[1].value}`">
+                <v-list-item :href="`/buildings/${currentProject?.id}/urban-climates`">
                     <v-list-item-title>{{ $t('browse') }} {{ $t('projects') }}</v-list-item-title>
                 </v-list-item>
             </v-list>
         </v-menu>
 
-        <v-menu :disabled="!currentProject || !currentProject?.id" open-on-hover>
+        <v-menu :disabled="!isProjectSelected" open-on-hover>
             <template #activator="{ props }">
-                <v-btn v-bind="props" :class="{ 'text-grey-lighten-1': !currentProject || !currentProject?.id }"
-                    class="text-capitalize" size="large">
-                    {{ systems[2].title }}
+                <v-btn v-bind="props" :class="{ 'text-grey-lighten-1': !isProjectSelected }" class="text-capitalize">
+                    {{ `${$t('project')}${$t('badge')}` }}
                 </v-btn>
             </template>
-
             <v-list>
-                <v-list-item :href="`/buildings/${currentProject?.id}/${systems[2].value}/create`">
+                <v-list-item :href="`/buildings/${currentProject?.id}/project-levels/create`">
                     <v-list-item-title>{{ $t('new') }} {{ $t('project') }}</v-list-item-title>
                 </v-list-item>
-                <v-list-item :href="`/buildings/${currentProject?.id}/${systems[2].value}`">
+                <v-list-item :href="`/buildings/${currentProject?.id}/project-levels`">
                     <v-list-item-title>{{ $t('browse') }} {{ $t('projects') }}</v-list-item-title>
                 </v-list-item>
             </v-list>
         </v-menu>
 
-        <v-chip v-if="currentProject" size="large" color="secondary" variant="elevated">
-            {{ $t('currentProject') }} <span class="font-weight-bold">：{{ currentProject.name }}</span>
+        <v-chip v-if="isProjectSelected" size="large" color="secondary" variant="elevated">
+            {{ $t('currentProject') }}
+            <span class="font-weight-bold">：{{ currentProject.name }}</span>
         </v-chip>
         <v-chip v-else size="large" color="grey-lighten-1" variant="outlined">
-            {{ $t('currentProject') }} <span class="font-weight-bold">：{{ $t('noProjectSelected') }}</span>
+            {{ $t('currentProject') }}
+            <span class="font-weight-bold">：{{ $t('noProjectSelected') }}</span>
         </v-chip>
 
         <v-spacer></v-spacer>
 
         <div>
-            <v-select v-model="$i18n.locale" class="mx-4" @update:model-value="changeLanguage($event)"
-                :items="languages" density="compact" variant="outlined" hide-details></v-select>
+            <v-select v-model="locale" class="mx-4" :items="supportedLanguages" density="compact" variant="outlined"
+                hide-details @update:model-value="setLanguage($event)"></v-select>
         </div>
 
         <div v-if="authStore.isLoading" class="d-flex align-center mx-2">
@@ -122,7 +133,7 @@ const currentProject = computed(() => buildingsStore.project)
         </div>
 
         <template v-else-if="authStore.isLoggedIn">
-            <v-menu v-model="showUserMenu" offset-y>
+            <v-menu v-model="isUserMenuVisible" offset-y>
                 <template #activator="{ props }">
                     <v-btn v-bind="props" size="large" color="white" variant="outlined">
                         <v-icon start>mdi-account-circle</v-icon>
@@ -130,21 +141,14 @@ const currentProject = computed(() => buildingsStore.project)
                         <v-icon end>mdi-chevron-down</v-icon>
                     </v-btn>
                 </template>
-
                 <v-list>
                     <v-list-item href="/user/profile">
-                        <template #prepend>
-                            <v-icon>mdi-account</v-icon>
-                        </template>
+                        <template #prepend><v-icon>mdi-account</v-icon></template>
                         <v-list-item-title>{{ $t('profile') }}</v-list-item-title>
                     </v-list-item>
-
                     <v-divider></v-divider>
-
                     <v-list-item @click="handleLogout">
-                        <template #prepend>
-                            <v-icon color="error">mdi-logout</v-icon>
-                        </template>
+                        <template #prepend><v-icon color="error">mdi-logout</v-icon></template>
                         <v-list-item-title class="text-error">{{ $t('logout') }}</v-list-item-title>
                     </v-list-item>
                 </v-list>
