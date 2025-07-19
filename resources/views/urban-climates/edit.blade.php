@@ -11,13 +11,12 @@
 
 <body>
     <div id="app">
-        <urban-climate-edit></urban-climate-edit>
+        <urban-climate-edit
+            :building-data='@json($building)'
+            :climate-data='@json($climate)'>
+        </urban-climate-edit>
     </div>
 
-    <script>
-        const buildingData = @json($building);
-        const climateData = @json($climate);
-    </script>
     @vite(['resources/js/green-building.js'])
 </body>
 
