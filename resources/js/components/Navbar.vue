@@ -41,32 +41,6 @@ const systems = computed(() => {
 })
 
 const currentProject = computed(() => buildingsStore.project)
-
-const newLevelDialog = ref(false)
-const newLevelName = ref('')
-watch(newLevelDialog, (newValue) => {
-    if (newValue) {
-        newLevelName.value = ''
-    }
-})
-
-function createLevel() {
-    if (!newLevelName.value.trim()) {
-        alert($t('projectNameRequired'))
-        return
-    }
-
-    axios.post(`/buildings/${currentProject.value?.id}/${systems.value[2].value}`, {
-        name: newLevelName.value
-    }).then(response => {
-        newLevelDialog.value = false
-        newLevelName.value = ''
-        window.location.href = `/buildings/${currentProject.value?.id}/${systems.value[2].value}/${response.data.id}/edit`
-    }).catch(error => {
-        console.error('專案創建失敗:', error)
-        alert($t('projectCreationFailed'))
-    })
-}
 </script>
 
 <template>
@@ -119,23 +93,9 @@ function createLevel() {
             </template>
 
             <v-list>
-                <v-dialog v-model="newLevelDialog" max-width="500px">
-                    <template #activator="{ props: levelsProps }">
-                        <v-list-item v-bind="levelsProps" :disabled="!authStore.isLoggedIn">
-                            <v-list-item-title>{{ $t('new') }} {{ $t('project') }}</v-list-item-title>
-                        </v-list-item>
-                    </template>
-
-                    <v-card>
-                        <v-card-title>{{ $t('new') }} {{ $t('project') }}</v-card-title>
-                        <v-card-text>
-                            <v-text-field v-model="newLevelName" label="專案名稱"></v-text-field>
-                        </v-card-text>
-                        <v-card-actions>
-                            <v-btn color="success" @click="createLevel">新增</v-btn>
-                        </v-card-actions>
-                    </v-card>
-                </v-dialog>
+                <v-list-item :href="`/buildings/${currentProject?.id}/${systems[2].value}/create`">
+                    <v-list-item-title>{{ $t('new') }} {{ $t('project') }}</v-list-item-title>
+                </v-list-item>
                 <v-list-item :href="`/buildings/${currentProject?.id}/${systems[2].value}`">
                     <v-list-item-title>{{ $t('browse') }} {{ $t('projects') }}</v-list-item-title>
                 </v-list-item>

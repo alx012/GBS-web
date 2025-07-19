@@ -30,6 +30,7 @@ import BuildingBrowse from "./pages/buildings/Browse.vue";
 import BuildingEdit from "./pages/buildings/Edit.vue";
 
 import ProjectLevelsIndex from "./pages/project-levels/Index.vue";
+import ProjectLevelsCreate from "./pages/project-levels/Create.vue";
 import ProjectLevelsEdit from "./pages/project-levels/Edit.vue";
 
 import UrbanClimateIndex from "./pages/urban-climates/Index.vue";
@@ -91,6 +92,7 @@ const app = createApp({
         BuildingBrowse,
         BuildingEdit,
         ProjectLevelsIndex,
+        ProjectLevelsCreate,
         ProjectLevelsEdit,
         UrbanClimateIndex,
         UrbanClimateCreate,

@@ -77,6 +77,13 @@ class ProjectLevelController extends Controller
         ]);
     }
 
+    public function create($building)
+    {
+        return view('project-levels.create', [
+            'building' => $building,
+        ]);
+    }
+
     public function store($building)
     {
         request()->validate([

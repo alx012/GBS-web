@@ -107,6 +107,7 @@ Route::middleware('auth')->group(function () {
             Route::get('get-field-values', 'getFieldValues');
 
             Route::get('', 'index');
+            Route::get('create', 'create');
             Route::post('', 'store');
             Route::get('{level}/edit', 'edit');
             Route::match(['put', 'patch'], '{level}', 'update');
