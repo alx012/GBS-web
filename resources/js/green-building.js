@@ -26,7 +26,7 @@ import Login from "./pages/Login.vue";
 import Register from "./pages/Register.vue";
 import Auth from "./pages/Auth.vue";
 import BuildingCreate from "./pages/buildings/Create.vue";
-import BuildingBrowse from "./pages/buildings/Browse.vue";
+import BuildingIndex from "./pages/buildings/Index.vue";
 import BuildingEdit from "./pages/buildings/Edit.vue";
 
 import ProjectLevelsIndex from "./pages/project-levels/Index.vue";
@@ -89,7 +89,7 @@ const app = createApp({
         Register,
         Auth,
         BuildingCreate,
-        BuildingBrowse,
+        BuildingIndex,
         BuildingEdit,
         ProjectLevelsIndex,
         ProjectLevelsCreate,

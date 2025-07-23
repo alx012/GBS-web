@@ -23,9 +23,15 @@ class FloorController extends Controller
             'coordinates' => 'nullable|array',
         ]);
 
-        $floor = $building->floors()->create(request()->only(['floor_number', 'height', 'length', 'width', 'scale', 'area', 'coordinates']));
+        $area = request('length', 0) * request('width', 0);
+        request()->merge([
+            'area' => $area,
+        ]);
 
-        return response()->json($floor, 201);
+        $floor = $building->floors()->create(request()->only(['floor_number', 'height', 'length', 'width', 'scale', 'area', 'coordinates']));
+        $floor->refresh();
+
+        return response()->json($floor->load('units.rooms.walls.windows'), 201);
     }
 
     public function show($building, $floor)
@@ -47,7 +53,13 @@ class FloorController extends Controller
             'coordinates' => 'nullable|array',
         ]);
 
+        $area = request('length', 0) * request('width', 0);
+        request()->merge([
+            'area' => $area,
+        ]);
+
         $floor->update(request()->only(['floor_number', 'height', 'length', 'width', 'scale', 'area', 'coordinates']));
+        $floor->refresh();
 
         return response()->json($floor->load('units.rooms.walls.windows'), 200);
     }

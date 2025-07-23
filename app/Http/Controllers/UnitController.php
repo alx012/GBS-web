@@ -14,7 +14,7 @@ class UnitController extends Controller
     public function store($building, $floor)
     {
         request()->validate([
-            'unit_number' => 'nullable',
+            'unit_number' => 'nullable|numeric',
             'area' => 'nullable|numeric|min:0',
             'coordinates' => 'nullable|array',
             'height' => 'nullable|numeric|min:0',
@@ -23,9 +23,19 @@ class UnitController extends Controller
             'angle' => 'nullable|numeric|min:0|max:360',
         ]);
 
-        $unit = $floor->units()->create(request()->only(['unit_number', 'area', 'coordinates', 'height', 'length', 'width', 'angle']));
+        request()->merge([
+            'angle' => request('angle', $building->angle)
+        ]);
 
-        return response()->json($unit, 201);
+        $area = request('length', 0) * request('width', 0);
+        request()->merge([
+            'area' => $area,
+        ]);
+
+        $unit = $floor->units()->create(request()->only(['unit_number', 'area', 'coordinates', 'height', 'length', 'width', 'angle']));
+        $unit->refresh();
+
+        return response()->json($unit->load('rooms.walls.windows'), 201);
     }
 
     public function show($building, $floor, $unit)
@@ -47,7 +57,13 @@ class UnitController extends Controller
             'angle' => 'nullable|numeric|min:0|max:360',
         ]);
 
+        $area = request('length', 0) * request('width', 0);
+        request()->merge([
+            'area' => $area,
+        ]);
+
         $unit->update(request()->only(['unit_number', 'area', 'coordinates', 'height', 'length', 'width', 'angle']));
+        $unit->refresh();
 
         return response()->json($unit->load('rooms.walls.windows'), 200);
     }

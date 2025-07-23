@@ -1,12 +1,12 @@
 <script setup>
-import { ref, onMounted, onUnmounted, nextTick, defineProps, watch } from 'vue'
+import * as turf from '@turf/turf'
 import axios from 'axios'
 import L from 'leaflet'
-import 'leaflet/dist/leaflet.css'
-import 'leaflet-draw/dist/leaflet.draw.css'
 import 'leaflet-draw'
-import * as turf from '@turf/turf'
+import 'leaflet-draw/dist/leaflet.draw.css'
+import 'leaflet/dist/leaflet.css'
 import osmtogeojson from 'osmtogeojson'
+import { defineProps, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 
 delete L.Icon.Default.prototype._getIconUrl
 L.Icon.Default.mergeOptions({
@@ -333,8 +333,18 @@ const loadInitialShapeData = async () => {
 const initializeMap = () => {
     if (!mapContainer.value || map) return
 
+    let center = [25.0330, 121.5654]
+    if (props.climateData.shapes && props.climateData.shapes.length > 0) {
+        const firstShape = props.climateData.shapes[0]
+        if (firstShape.coordinates && firstShape.coordinates.length > 0) {
+            const latlngs = firstShape.coordinates.map(coord => L.latLng(coord[1], coord[0]))
+            const bounds = L.latLngBounds(latlngs)
+            center = bounds.getCenter()
+        }
+    }
+
     map = L.map(mapContainer.value, {
-        center: [25.0330, 121.5654],
+        center: center,
         zoom: 16,
     })
 

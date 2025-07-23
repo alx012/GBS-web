@@ -11,12 +11,9 @@
 
 <body>
     <div id="app">
-        <building-browse></building-browse>
+        <building-index :buildings-data='@json($buildings)'></building-index>
     </div>
 
-    <script>
-        const buildingsData = @json($buildings);
-    </script>
     @vite(['resources/js/green-building.js'])
 </body>
 

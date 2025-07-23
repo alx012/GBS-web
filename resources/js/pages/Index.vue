@@ -1,7 +1,7 @@
 <script setup>
-import App from '../layouts/App.vue'
-import { useI18n } from 'vue-i18n'
 import { defineProps } from 'vue'
+import { useI18n } from 'vue-i18n'
+import App from '../layouts/App.vue'
 
 const props = defineProps({
     successMessage: {
@@ -9,7 +9,6 @@ const props = defineProps({
         default: ''
     },
 })
-
 const { t: $t } = useI18n()
 </script>
 

@@ -11,11 +11,10 @@
 
 <body>
     <div id="app">
-        <login :errorMessage="'{{ $errors->first('login') }}'">
+        <login error-message="{{ $errors->first('login') }}">
             @csrf
 
             @if ($errors->has('login'))
-                <div>{{ $errors->first('login') }}</div>
                 <template #error="{ errorMessage }">
                     <v-alert type="error" class="mb-4">
                         @{{ errorMessage }}

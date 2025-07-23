@@ -1,7 +1,7 @@
 <script setup>
 import axios from 'axios'
+import { reactive, ref } from 'vue'
 import App from '../../layouts/App.vue'
-import { ref, reactive } from 'vue'
 
 const props = defineProps({
     buildingData: {

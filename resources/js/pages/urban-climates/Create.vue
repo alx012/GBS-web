@@ -1,7 +1,7 @@
 <script setup>
 import axios from 'axios'
-import App from '../../layouts/App.vue'
 import { ref } from 'vue'
+import App from '../../layouts/App.vue'
 
 const building = ref(buildingData)
 

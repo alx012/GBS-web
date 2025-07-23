@@ -1,6 +1,6 @@
 <script setup>
-import App from '../../layouts/App.vue'
 import { ref } from 'vue'
+import App from '../../layouts/App.vue'
 
 const climates = ref(climatesData)
 const building = ref(buildingData)
@@ -22,9 +22,13 @@ const building = ref(buildingData)
                     </v-alert>
 
                     <v-list v-else>
-                        <v-list-item v-for="climate in climates" :key="climate.id"
+                        <v-list-item v-for="climate in climates" :key="climate.id" rounded="lg" height="70"
+                            density="comfortable" active-color="green"
                             :href="`/buildings/${building.id}/urban-climates/${climate.id}/edit`">
                             <v-list-item-title>{{ climate.name }}</v-list-item-title>
+                            <v-list-item-subtitle>
+                                {{ new Date(climate.created_at).toLocaleString('zh-TW') }}
+                            </v-list-item-subtitle>
                         </v-list-item>
                     </v-list>
                 </v-card-text>

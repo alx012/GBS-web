@@ -13,7 +13,6 @@ watch(() => dialog.value, () => {
 })
 
 const form = ref()
-
 const name = ref('')
 const account = ref('')
 const password = ref('')

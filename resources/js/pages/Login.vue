@@ -1,10 +1,9 @@
 <script setup>
-import { ref, watch, defineProps } from 'vue'
+import { defineProps, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import Index from './Index.vue'
 
 const { t: $t } = useI18n()
-
 const props = defineProps({
     errorMessage: {
         type: String,

@@ -20,6 +20,15 @@ class WindowController extends Controller
             'angle' => 'nullable|numeric|min:0|max:360',
         ]);
 
+        request()->merge([
+            'angle' => request('angle', $wall->angle)
+        ]);
+
+        $area = request('length', 0) * request('width', 0);
+        request()->merge([
+            'area' => $area,
+        ]);
+
         $window = $wall->windows()->create(request()->only(['height', 'length', 'area', 'angle']));
 
         return response()->json($window);
@@ -37,6 +46,11 @@ class WindowController extends Controller
             'length' => 'nullable|numeric|min:0',
             'area' => 'nullable|numeric|min:0',
             'angle' => 'nullable|numeric|min:0|max:360',
+        ]);
+
+        $area = request('length', 0) * request('height', 0);
+        request()->merge([
+            'area' => $area,
         ]);
 
         $window->update(request()->only(['height', 'length', 'area', 'angle']));

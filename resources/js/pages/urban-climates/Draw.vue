@@ -1,6 +1,6 @@
 <script setup>
-import { ref, onMounted, onUnmounted, nextTick, defineProps, watch, computed } from 'vue'
 import axios from 'axios'
+import { computed, defineProps, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 
 const props = defineProps({
     buildingData: Object,
@@ -189,12 +189,18 @@ const handleWheelZoom = event => {
     const rect = canvas.getBoundingClientRect()
     const mouseX = event.clientX - rect.left
     const mouseY = event.clientY - rect.top
+
     const worldPosBefore = convertScreenToWorld(mouseX, mouseY)
-    const newScale = event.deltaY < 0 ? canvasState.value.scale * 1.1 : canvasState.value.scale / 1.1
+
+    const oldScale = canvasState.value.scale
+    const newScale = event.deltaY < 0 ? oldScale * 1.1 : oldScale / 1.1
     canvasState.value.scale = Math.max(0.1, Math.min(10, newScale))
+
     const worldPosAfter = convertScreenToWorld(mouseX, mouseY)
-    canvasState.value.offset.x += worldPosBefore.x - worldPosAfter.x
-    canvasState.value.offset.y += worldPosBefore.y - worldPosAfter.y
+
+    canvasState.value.offset.x += worldPosAfter.x - worldPosBefore.x
+    canvasState.value.offset.y += worldPosAfter.y - worldPosBefore.y
+
     refreshCanvas()
 }
 
@@ -396,7 +402,8 @@ const checkPointInPolygon = (point, polygon) => {
 const setupCanvas = () => {
     const canvas = canvasRef.value
     if (!canvas) return
-    canvas.width = canvas.offsetWidth; canvas.height = canvas.offsetHeight
+    canvas.width = canvas.offsetWidth
+    canvas.height = canvas.offsetHeight
     canvasContext = canvas.getContext('2d')
     const eventListeners = {
         wheel: handleWheelZoom, mousedown: handleMousePress, mousemove: handleMouseMovement,

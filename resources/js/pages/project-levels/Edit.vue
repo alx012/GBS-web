@@ -1,8 +1,7 @@
 <script setup>
 import axios from 'axios'
+import { computed, onMounted, ref, watch } from 'vue'
 import App from '../../layouts/App.vue'
-import { computed, ref, watch } from 'vue'
-import { onMounted } from 'vue'
 
 const level = ref(levelData)
 const building = ref(buildingData)

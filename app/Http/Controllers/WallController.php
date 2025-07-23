@@ -44,6 +44,11 @@ class WallController extends Controller
             'coordinates' => 'nullable|array',
         ]);
 
+        $area = request('length', 0) * request('height', 0);
+        request()->merge([
+            'area' => $area,
+        ]);
+
         $wall->update(request()->only(['height', 'length', 'area', 'angle', 'coordinates']));
 
         return response()->json($wall->load('windows'));

@@ -15,10 +15,10 @@ return new class extends Migration
             $table->id();
             $table->foreignId('building_id')->constrained()->onDelete('cascade');
             $table->integer('floor_number')->nullable();
-            $table->decimal('height', 8, 2)->nullable();
-            $table->decimal('length', 8, 2)->nullable();
-            $table->decimal('width', 8, 2)->nullable();
-            $table->decimal('scale', 8, 2)->default(1.0);
+            $table->decimal('height')->nullable();
+            $table->decimal('length')->nullable();
+            $table->decimal('width')->nullable();
+            $table->integer('scale')->default(1);
             $table->decimal('area', 10, 2)->nullable();
             $table->json('coordinates')->nullable();
             $table->timestamps();

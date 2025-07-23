@@ -1,6 +1,5 @@
 <script setup>
 import App from '../../layouts/App.vue'
-
 import ClimateDraw from './Draw.vue'
 import ClimateSelect from './Select.vue'
 

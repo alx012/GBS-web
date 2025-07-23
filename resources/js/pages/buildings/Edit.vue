@@ -1,220 +1,233 @@
 <script setup>
-import axios from 'axios'
-import App from '../../layouts/App.vue'
-import { ref } from 'vue'
 import { useBuildingsStore } from '@/stores/buildings.js'
-
-import BuildingsTable from './Table.vue'
+import axios from 'axios'
+import { computed, onMounted, ref, watch } from 'vue'
+import App from '../../layouts/App.vue'
 import BuildingsDraw from './Draw.vue'
+import BuildingsTable from './Table.vue'
 
+const props = defineProps({
+    buildingData: {
+        type: Object,
+        required: true,
+    }
+})
 const buildingsStore = useBuildingsStore()
+const isUpdating = ref(false)
 
-const defaultBuilding = buildingData
-const building = ref({
-    ...buildingData,
+const localBuildingData = ref(JSON.parse(JSON.stringify(props.buildingData)))
+watch(() => props.buildingData, (newVal) => {
+    localBuildingData.value = JSON.parse(JSON.stringify(newVal))
+}, { deep: true })
+
+const isInputMethodLocked = computed(() => props.buildingData.input_method === 'table')
+
+const snackbarState = ref({
+    show: false,
+    text: '',
+    color: 'success',
+    timeout: 2000,
 })
 
-const inputMethod = ref(buildingData.input_method || 'draw')
-
-const nameMap = {
-    building: '建築物',
-    floor: '樓層',
-    unit: '單位',
-    room: '房間',
-    wall: '牆',
-    window: '窗戶',
+function showSnackbar({ text, color = 'success' }) {
+    snackbarState.value.text = text
+    snackbarState.value.color = color
+    snackbarState.value.show = true
 }
 
-const snackbar = ref(false)
-const snackbarText = ref('')
-const snackbarColor = ref('success')
+const isConfirmDialogVisible = ref(false)
 
-async function resetProject() {
-    building.value.name = defaultBuilding.name || ''
-    building.value.address = defaultBuilding.address || ''
-    building.value.angle = defaultBuilding.angle || 0
-    building.value.orientation = changeAngle(defaultBuilding.angle, building)
-    building.value.input_method = defaultBuilding.input_method || 'draw'
-}
-
-function updateProject() {
-    if (!building.value.name) {
-        alert('請填寫名稱')
+async function handleAngleChange(newAngle) {
+    if (newAngle === null || newAngle === '' || isNaN(newAngle)) {
+        localBuildingData.value.orientation = ''
         return
     }
 
-    if (building.value.input_method === 'table' && defaultBuilding.input_method === 'draw') {
-        if (!confirm('切換到表格輸入後，不能再切換回繪圖輸入，是否繼續？')) {
-            return
-        }
-        defaultBuilding.input_method = 'table'
-        inputMethod.value = 'table'
+    try {
+        const response = await axios.get(`/calculate-orientation/${newAngle}`)
+        localBuildingData.value.orientation = response.data
+    } catch (error) {
+        showSnackbar({ text: '無法獲取方位資訊', color: 'error' })
+    }
+}
+
+function resetBuildingInfo() {
+    localBuildingData.value = JSON.parse(JSON.stringify(props.buildingData))
+    showSnackbar({ text: '已重設所有變更', color: 'info' })
+}
+
+let pendingInputMethodChange = null
+async function handleUpdateBuildingInfo() {
+    if (!localBuildingData.value.name) {
+        showSnackbar({ text: '請填寫專案名稱', color: 'error' })
+        return
     }
 
-    axios.patch(`/buildings/${building.value.id}`, building.value)
-        .then(response => {
-            buildingsStore.setSelectedProject(response.data)
-
-            snackbarText.value = '專案更新成功！'
-            snackbarColor.value = 'success'
-            snackbar.value = true
-        })
-        .catch(error => {
-            console.error('更新專案失敗:', error)
-            snackbarText.value = '專案更新失敗，請刷新頁面後重試'
-            snackbarColor.value = 'error'
-            snackbar.value = true
-        })
-}
-
-function changeAngle(angle, model) {
-    if (!angle || isNaN(angle)) {
-        return ''
+    if (localBuildingData.value.input_method === 'table' && props.buildingData.input_method === 'draw') {
+        isConfirmDialogVisible.value = true
+        pendingInputMethodChange = async () => await executeUpdate()
+        return
     }
 
-    axios.get(`/calculate-orientation/${angle}`).then(response => {
-        model.orientation = response.data
-    })
+    await executeUpdate()
 }
 
-function createModel(type, model, parent, parentType, route) {
-    if (!parent[`${type}s`]) {
-        parent[`${type}s`] = []
+async function executeUpdate() {
+    isUpdating.value = true
+    try {
+        const response = await axios.patch(
+            `/buildings/${localBuildingData.value.id}`,
+            localBuildingData.value
+        )
+        buildingsStore.setSelectedProject(response.data)
+        showSnackbar({ text: '專案更新成功！' })
+
+        location.reload()
+    } catch (error) {
+        console.error('專案更新失敗:', error)
+        showSnackbar({ text: '專案更新失敗，請稍後再試', color: 'error' })
+    } finally {
+        isUpdating.value = false
+        isConfirmDialogVisible.value = false
+        pendingInputMethodChange = null
     }
-    const index = parent[`${type}s`].length + 1
-
-    axios.post(route, {
-        [`${parentType}_id`]: parent.id,
-        [`${type}_number`]: index,
-        height: model.height || null,
-        length: model['length'] || null,
-        width: model.width || null,
-        area: model.area || null,
-        scale: model.scale || 1.0,
-        angle: model.angle || parent.angle || building.value.angle || null,
-        coordinates: model.coordinates || [],
-    })
-        .then(response => {
-            if (!parent[`${type}s`]) {
-                parent[`${type}s`] = []
-            }
-            parent[`${type}s`].push(response.data)
-            snackbarText.value = `新增${nameMap[type]}成功！`
-            snackbarColor.value = 'success'
-            snackbar.value = true
-        })
 }
 
-function updateModel(type, model, parent, route) {
-    axios.patch(route, model)
-        .then(response => {
-            Object.assign(
-                parent[`${type}s`].find(item => item.id === model.id) || {},
-                response.data
-            )
-
-            snackbarText.value = `${nameMap[type]}已更新`
-            snackbarColor.value = 'success'
-            snackbar.value = true
-        })
-        .catch(() => {
-            snackbarText.value = `更新${nameMap[type]}失敗，請重試`
-            snackbarColor.value = 'error'
-            snackbar.value = true
-        })
+function cancelSwitch() {
+    localBuildingData.value.input_method = props.buildingData.input_method || 'draw'
+    isConfirmDialogVisible.value = false
+    pendingInputMethodChange = null
 }
 
-function deleteModel(type, model, parent, route) {
-    axios.delete(route)
-        .then(() => {
-            parent[`${type}s`] = parent[`${type}s`].filter(item => item.id !== model.id)
+onMounted(() => {
+    if (props.buildingData.input_method === 'draw') {
+        return
+    }
 
-            parent[`${type}s`].forEach(element => {
-                if (!isNaN(element[`${type}_number`]) && element[`${type}_number`] > model[`${type}_number`]) {
-                    element[`${type}_number`] -= 1
-                    const newRoute = route.replace(/\/\d+$/, `/${element.id}`)
-                    updateModel(type, element, parent, newRoute)
-                }
+    if (!localBuildingData.value.floors || localBuildingData.value.floors.length === 0) {
+        axios.post(`/buildings/${localBuildingData.value.id}/floors`, {
+            floor_number: localBuildingData.value.floors.length + 1,
+        }).then(response => {
+            localBuildingData.value.floors.push(response.data)
+            const floor = localBuildingData.value.floors[0]
+
+            axios.post(`/buildings/${localBuildingData.value.id}/floors/${floor.id}/units`, {
+                unit_number: floor.units.length + 1,
+            }).then(response => {
+                floor.units.push(response.data)
+                const unit = floor.units[0]
+
+                axios.post(`/buildings/${localBuildingData.value.id}/floors/${floor.id}/units/${unit.id}/rooms`, {
+                    room_number: unit.rooms.length + 1,
+                }).then(response => {
+                    unit.rooms.push(response.data)
+                })
             })
-
-            snackbarText.value = `${nameMap[type]}已刪除`
-            snackbarColor.value = 'success'
-            snackbar.value = true
         })
-        .catch(() => {
-            snackbarText.value = `刪除${nameMap[type]}失敗，請重試`
-            snackbarColor.value = 'error'
-            snackbar.value = true
-        })
-}
+    }
+})
 </script>
 
 <template>
     <App>
-        <v-snackbar v-model="snackbar" :color="snackbarColor" timeout="1500" location="top">
-            {{ snackbarText }}
+        <v-dialog v-model="isConfirmDialogVisible" max-width="500" persistent>
+            <v-card>
+                <v-card-title class="text-h5 font-weight-bold">
+                    確認切換輸入模式
+                </v-card-title>
+                <v-card-text>
+                    切換到「表格輸入」後，將無法再切換回「繪圖輸入」。此操作不可逆，確定要繼續嗎？
+                </v-card-text>
+                <v-card-actions>
+                    <v-spacer></v-spacer>
+                    <v-btn color="grey-darken-1" text @click="cancelSwitch">
+                        取消
+                    </v-btn>
+                    <v-btn color="primary" text @click="pendingInputMethodChange">
+                        確認切換
+                    </v-btn>
+                </v-card-actions>
+            </v-card>
+        </v-dialog>
+
+        <v-snackbar v-model="snackbarState.show" :color="snackbarState.color" :timeout="snackbarState.timeout"
+            location="top">
+            {{ snackbarState.text }}
             <template #actions>
-                <v-btn color="white" variant="text" @click="snackbar = false">
+                <v-btn color="white" variant="text" @click="snackbarState.show = false">
                     關閉
                 </v-btn>
             </template>
         </v-snackbar>
 
         <v-container>
-            <h1 class="mb-4">編輯專案</h1>
+            <h1 class="mb-6 text-h4 font-weight-bold">編輯專案</h1>
 
-            <v-expansion-panels class="mb-4">
-                <v-expansion-panel>
-                    <v-expansion-panel-title class="text-h6 font-weight-bold">編輯專案資訊</v-expansion-panel-title>
-                    <v-expansion-panel-text>
-                        <div class="text-h6">專案名稱</div>
-                        <v-text-field v-model="building.name" variant="outlined" placeholder="專案名稱"></v-text-field>
+            <v-card class="mb-8" variant="outlined">
+                <v-card-title class="text-h6 bg-grey-lighten-4">
+                    專案基本資訊
+                </v-card-title>
+                <v-divider></v-divider>
+                <v-card-text class="pa-5">
+                    <v-form>
+                        <v-row>
+                            <v-col cols="12" md="6">
+                                <label class="v-label font-weight-medium mb-1">專案名稱</label>
+                                <v-text-field v-model="localBuildingData.name" variant="outlined" hide-details
+                                    placeholder="請輸入專案名稱"></v-text-field>
+                            </v-col>
+                            <v-col cols="12" md="6">
+                                <label class="v-label font-weight-medium mb-1">專案地址</label>
+                                <v-text-field v-model="localBuildingData.address" variant="outlined" hide-details
+                                    placeholder="請輸入專案地址"></v-text-field>
+                            </v-col>
+                            <v-col cols="12" sm="6" md="3">
+                                <label class="v-label font-weight-medium mb-1">角度 (°)</label>
+                                <v-text-field v-model="localBuildingData.angle" type="number" hide-details
+                                    variant="outlined" placeholder="例如: 45" min="0" max="360"
+                                    @change="handleAngleChange(localBuildingData.angle)"></v-text-field>
+                            </v-col>
+                            <v-col cols="12" sm="6" md="3">
+                                <label class="v-label font-weight-medium mb-1">方位</label>
+                                <v-text-field v-model="localBuildingData.orientation" bg-color="grey-lighten-3"
+                                    variant="outlined" hide-details readonly></v-text-field>
+                            </v-col>
+                            <v-col cols="12" md="6">
+                                <label class="v-label font-weight-medium mb-1">輸入模式</label>
+                                <v-radio-group v-model="localBuildingData.input_method" inline>
+                                    <v-radio label="表格輸入" value="table"></v-radio>
+                                    <v-radio label="繪圖輸入" value="draw" :disabled="isInputMethodLocked"></v-radio>
+                                </v-radio-group>
+                            </v-col>
+                        </v-row>
+                    </v-form>
+                </v-card-text>
+                <v-divider></v-divider>
+                <v-card-actions class="pa-4">
+                    <v-spacer></v-spacer>
+                    <v-btn size="large" @click="resetBuildingInfo">
+                        重設
+                    </v-btn>
+                    <v-btn color="primary" variant="flat" size="large" @click="handleUpdateBuildingInfo"
+                        :loading="isUpdating">
+                        更新專案
+                    </v-btn>
+                </v-card-actions>
+            </v-card>
 
-                        <div class="text-h6">專案地址</div>
-                        <v-text-field v-model="building.address" variant="outlined" placeholder="專案地址"></v-text-field>
+            <v-card variant="outlined">
+                <v-card-title class="text-h6 bg-grey-lighten-4">
+                    建築結構編輯
+                </v-card-title>
+                <v-divider></v-divider>
+                <v-card-text class="pa-0">
+                    <buildings-table v-if="props.buildingData.input_method === 'table'" class="ma-4"
+                        :building="localBuildingData" />
+                    <buildings-draw v-else-if="props.buildingData.input_method === 'draw'"
+                        :building="localBuildingData" />
+                </v-card-text>
+            </v-card>
 
-                        <div class="text-subtitle-1">角度</div>
-                        <v-number-input v-model="building.angle" variant="outlined" placeholder="例如: 45" :min="0"
-                            :precision="null" max="360"
-                            @update:modelValue="changeAngle(building.angle, building)"></v-number-input>
-
-                        <div class="text-subtitle-1">方位</div>
-                        <v-text-field v-model="building.orientation" bg-color="grey-lighten-3" variant="outlined"
-                            placeholder="請輸入角度" readonly></v-text-field>
-
-                        <v-radio-group v-model="building.input_method" inline>
-                            <v-radio label="表格輸入" value="table"></v-radio>
-                            <v-radio label="繪圖輸入" value="draw"
-                                :disabled="defaultBuilding.input_method == 'table'"></v-radio>
-                        </v-radio-group>
-
-                        <v-btn color="grey" size="x-large" rounded="lg" variant="text" @click="resetProject">
-                            取消
-                        </v-btn>
-
-                        <v-btn color="primary" size="x-large" rounded="lg" variant="text" @click="updateProject"
-                            :loading="isLoading">
-                            更新專案
-                        </v-btn>
-                    </v-expansion-panel-text>
-                </v-expansion-panel>
-            </v-expansion-panels>
-
-            <v-sheet class="elevation-8 rounded-lg pa-4">
-                <h1>綠建築編輯</h1>
-                <v-radio-group v-model="inputMethod" inline>
-                    <v-radio label="表格輸入" value="table"></v-radio>
-                    <v-radio label="繪圖輸入" value="draw" :disabled="defaultBuilding.input_method == 'table'"></v-radio>
-                </v-radio-group>
-
-                <buildings-table v-if="inputMethod === 'table'" :building="building" @createModel="createModel"
-                    @updateModel="updateModel" @deleteModel="deleteModel">
-                </buildings-table>
-
-                <buildings-draw v-if="inputMethod === 'draw'" :building="building" @createModel="createModel"
-                    @updateModel="updateModel" @deleteModel="deleteModel">
-                </buildings-draw>
-            </v-sheet>
         </v-container>
     </App>
 </template>
