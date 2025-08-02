@@ -16,6 +16,7 @@
     },
     "dependencies": {
         "@turf/turf": "^7.2.0",
+        "fabric": "^6.7.1",
         "leaflet": "^1.9.4",
         "leaflet-draw": "1.0.2",
         "osmtogeojson": "^2.0.0",

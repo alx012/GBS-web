@@ -100,16 +100,16 @@ function cancelSwitch() {
 }
 
 onMounted(() => {
-    if (props.buildingData.input_method === 'draw') {
-        return
-    }
-
     if (!localBuildingData.value.floors || localBuildingData.value.floors.length === 0) {
         axios.post(`/buildings/${localBuildingData.value.id}/floors`, {
             floor_number: localBuildingData.value.floors.length + 1,
         }).then(response => {
             localBuildingData.value.floors.push(response.data)
             const floor = localBuildingData.value.floors[0]
+
+            if (props.buildingData.input_method === 'draw') {
+                return
+            }
 
             axios.post(`/buildings/${localBuildingData.value.id}/floors/${floor.id}/units`, {
                 unit_number: floor.units.length + 1,

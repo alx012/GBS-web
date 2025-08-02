@@ -26,6 +26,12 @@ const scales = [
 
 const handleUpdate = () => {
     emit(`update-${props.type}`, props.object)
+    emit('update', props.object)
+}
+
+const handleDelete = () => {
+    emit(`delete-${props.type}`, props.object)
+    emit('delete', props.object)
 }
 </script>
 
@@ -42,7 +48,7 @@ const handleUpdate = () => {
                 </v-col>
 
                 <v-col v-if="!isWall" class="text-right flex-grow-0">
-                    <v-btn variant="text" icon="mdi-delete" @click="emit(`delete-${props.type}`, props.object)" />
+                    <v-btn variant="text" icon="mdi-delete" @click="handleDelete" />
                 </v-col>
             </v-row>
         </v-card-title>

@@ -74,16 +74,16 @@ services:
             - sail
         depends_on:
             - mysql
-    node:
-        image: node:24.4-alpine3.21
-        working_dir: /var/www/html
-        ports:
-            - "${VITE_PORT:-5173}:${VITE_PORT:-5173}"
-        networks:
-            - sail
-        volumes:
-            - ./:/var/www/html
-        command: npm run build -- -w
+    # node:
+    #     image: node:24.4-alpine3.21
+    #     working_dir: /var/www/html
+    #     ports:
+    #         - "${VITE_PORT:-5173}:${VITE_PORT:-5173}"
+    #     networks:
+    #         - sail
+    #     volumes:
+    #         - ./:/var/www/html
+    #     command: npm run build -- -w
 networks:
     sail:
         driver: bridge

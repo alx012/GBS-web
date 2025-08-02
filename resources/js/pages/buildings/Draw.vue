@@ -1,912 +1,1077 @@
 <script setup>
-import * as turf from '@turf/turf'
-import axios from 'axios'
-import { computed, defineEmits, defineProps, nextTick, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
+import * as turf from '@turf/turf';
+import axios from 'axios';
+import { Canvas, Circle, Line, Point, Polygon, Rect } from 'fabric';
+import { defineProps, onMounted, onUnmounted, ref, watch } from 'vue';
+import Editable from "./structure/Editable.vue";
+
 
 const props = defineProps({
     building: {
         type: Object,
-        required: true,
-    },
-})
-
-const emit = defineEmits(['update:building'])
-
-const snackbar = ref({ isVisible: false, text: '', color: 'success' })
-const isLoading = ref(false)
-const isDialogVisible = ref(false)
-const activeShape = ref(null)
-const editableInfo = ref({ name: '' })
-
-const canvasRef = ref(null)
-let canvasContext = null
-
-const buildingData = reactive({ floors: [] })
-
-const drawingContext = ref({
-    floor: null,
-    unit: null,
-    room: null,
-})
-
-const drawingState = ref({
-    mode: 'select',
-    isDrawing: false,
-    points: [],
-    mousePosition: null,
-    snappedInfo: null,
-})
-
-const canvasState = ref({
-    scale: 1,
-    offset: { x: 0, y: 0 },
-    isPanning: false,
-    panStart: { x: 0, y: 0 },
-})
-
-const drawingOptions = ref({
-    snapToFeatures: true,
-    orthoMode: false,
-})
-
-const drawingMode = ref('floor')
-
-const SNAP_DISTANCE = 15
-const GRID_SIZE = 50
-const SCALE_UNIT = 0.01
-const PIXEL_TO_SQ_METER = SCALE_UNIT * SCALE_UNIT
-
-const isDrawingPoly = computed(() => drawingState.value.isDrawing && drawingState.value.mode === 'polygon')
-const isOrthoModeDisabled = computed(() => drawingState.value.mode !== 'polygon')
-
-const canDrawUnit = computed(() => drawingContext.value.floor?.coordinates?.length > 0)
-const canDrawRoom = computed(() => drawingContext.value.unit?.coordinates?.length > 0)
-const canDrawWindow = computed(() => drawingContext.value.room?.coordinates?.length > 0)
-
-const parentShape = computed(() => {
-    switch (drawingMode.value) {
-        case 'unit': return drawingContext.value.floor
-        case 'room': return drawingContext.value.unit
-        case 'window': return drawingContext.value.room
-        default: return null
+        required: true
     }
-})
+});
 
-const siblingShapes = computed(() => {
-    if (!parentShape.value) return []
-    switch (drawingMode.value) {
-        case 'floor': return buildingData.floors.filter(f => f.id !== drawingContext.value.floor?.id)
-        case 'unit': return parentShape.value.units || []
-        case 'room': return parentShape.value.rooms || []
-        default: return []
-    }
-})
 
-const drawableShapes = computed(() => {
-    const shapes = []
-    const floor = drawingContext.value.floor
-    if (!floor) return []
+const snackbar = ref({
+    show: false,
+    text: '',
+    color: 'success',
+});
 
-    if (floor.coordinates) {
-        shapes.push({ ...floor, type: 'floor', style: { fill: 'rgba(128, 128, 128, 0.1)', stroke: '#808080', lineWidth: 4 } })
-    }
 
-    (floor.units || []).forEach(unit => {
-        if (unit.coordinates) {
-            const isSelected = drawingContext.value.unit?.id === unit.id
-            shapes.push({ ...unit, type: 'unit', style: { fill: isSelected ? 'rgba(128, 0, 128, 0.4)' : 'rgba(128, 0, 128, 0.2)', stroke: '#800080', lineWidth: 3 } })
-        }
-        (unit.rooms || []).forEach(room => {
-            if (room.coordinates) {
-                const isSelected = drawingContext.value.room?.id === room.id
-                shapes.push({ ...room, type: 'room', style: { fill: isSelected ? 'rgba(0, 128, 128, 0.4)' : 'rgba(0, 128, 128, 0.2)', stroke: '#008080', lineWidth: 2 } })
-            }
-            (room.windows || []).forEach(window => {
-                shapes.push({ ...window, type: 'window', style: { stroke: '#0000FF', lineWidth: 6 } })
-            })
-        })
-    })
-    return shapes.sort((a, b) => (a.style.lineWidth > b.style.lineWidth ? -1 : 1));
-})
-
-const generateMockData = () => {
-    const mockFloor = {
-        id: 'floor-1', name: '範例一樓', coordinates: [{ x: 100, y: 100 }, { x: 900, y: 100 }, { x: 900, y: 700 }, { x: 100, y: 700 }], units: []
-    };
-    const mockUnit = {
-        id: 'unit-1', name: 'A戶', coordinates: [{ x: 120, y: 120 }, { x: 880, y: 120 }, { x: 880, y: 450 }, { x: 120, y: 450 }], rooms: []
-    };
-    const mockRoom = {
-        id: 'room-1', name: '主臥室', coordinates: [{ x: 140, y: 140 }, { x: 480, y: 140 }, { x: 480, y: 430 }, { x: 140, y: 430 }], windows: []
-    };
-    const mockWindow = {
-        id: 'window-1', name: '主臥窗', coordinates: [{ x: 310, y: 140 }]
-    };
-    mockRoom.windows.push(mockWindow);
-    mockUnit.rooms.push(mockRoom);
-    mockFloor.units.push(mockUnit);
-    buildingData.floors = [mockFloor];
-};
-
-watch(() => props.building, (newBuilding) => {
-    if (newBuilding && newBuilding.floors && newBuilding.floors.length > 0) {
-        buildingData.floors = JSON.parse(JSON.stringify(newBuilding.floors))
-    } else {
-        generateMockData();
-    }
-    if (drawingContext.value.floor) {
-        drawingContext.value.floor = buildingData.floors.find(f => f.id === drawingContext.value.floor.id) || buildingData.floors[0] || null;
-    } else {
-        drawingContext.value.floor = buildingData.floors[0] || null;
-    }
-}, { deep: true, immediate: true });
-
-watch(() => drawingContext.value.floor, (newFloor, oldFloor) => {
-    if (newFloor?.id !== oldFloor?.id) {
-        drawingContext.value.unit = null;
-        drawingContext.value.room = null;
-    }
-    nextTick(refreshCanvas);
-}, { deep: true });
-
-const displaySnackbar = (text, color = 'success') => {
-    snackbar.value = { isVisible: true, text, color }
+function showSnackbar(text, color = 'success') {
+    snackbar.value.text = text;
+    snackbar.value.color = color;
+    snackbar.value.show = true;
 }
 
-const notifyParentOfChanges = () => {
-    const updatedBuilding = {
-        ...props.building,
-        floors: JSON.parse(JSON.stringify(buildingData.floors))
-    };
-    emit('update:building', updatedBuilding);
-};
+const selectedFloorId = ref(null);
+watch(
+    () => props.building,
+    () => {
+        if (!props.building.floors || props.building.floors.length === 0) {
+            if (fabricCanvas) {
+                fabricCanvas.clear();
+            }
+            return;
+        }
+        props.building.floors?.forEach(floor => {
+            floor.type = 'floor';
+            floor.units?.forEach(unit => {
+                unit.type = 'unit';
+                unit.rooms?.forEach(room => {
+                    room.type = 'room';
+                    room.walls?.forEach(wall => {
+                        wall.type = 'wall';
+                        wall.windows?.forEach(window => {
+                            window.type = 'window';
+                        });
+                    });
+                });
+            });
+        });
+        if (selectedFloorId.value) {
+            renderFloor(selectedFloorId.value);
+        }
+    },
+    { deep: true, immediate: true }
+)
 
-const findParentContext = (childId) => {
-    for (const floor of buildingData.floors) {
-        if (floor.id === childId) return { type: 'floor' };
-        if (!floor.units) continue;
-        for (const unit of floor.units) {
-            if (unit.id === childId) return { type: 'unit', floorId: floor.id };
-            if (!unit.rooms) continue;
-            for (const room of unit.rooms) {
-                if (room.id === childId) return { type: 'room', floorId: floor.id, unitId: unit.id };
-                if (!room.windows) continue;
-                for (const window of room.windows) {
-                    if (window.id === childId) return { type: 'window', floorId: floor.id, unitId: unit.id, roomId: room.id };
+
+const canvasEl = ref(null);
+const canvasContainer = ref(null);
+let fabricCanvas = null;
+let resizeObserver = null;
+
+
+let isPanning = false;
+let lastPosX = 0;
+let lastPosY = 0;
+
+
+const drawingMode = ref('none');
+const drawingShape = ref('rectangle');
+
+
+const currentPoints = ref([]);
+let previewLine = null;
+let previewPoints = [];
+let previewPathLines = [];
+let rectOrigin = null;
+let previewRect = null;
+let isDrawingRect = false;
+
+
+const activeObject = ref(null);
+const dialog = ref(false);
+
+const snapToGrid = ref(true);
+const orthoMode = ref(false);
+const gridSize = 20;
+
+function createFloor() {
+    axios.post(`/buildings/${props.building.id}/floors`, {
+        floor_number: props.building.floors.length + 1,
+    }).then(response => {
+        props.building.floors.push(response.data)
+        selectedFloorId.value = response.data.id
+        showSnackbar('樓層已成功新增')
+    }).catch(error => {
+        showSnackbar('新增樓層失敗', 'error')
+        console.error("Error creating floor:", error);
+    })
+}
+
+
+function updateFloor(floor, coords, removeChildren = false) {
+    if (coords) {
+        floor.coordinates = coords;
+    }
+    axios.put(`/buildings/${props.building.id}/floors/${floor.id}`, floor).then(response => {
+        const index = props.building.floors.findIndex(f => f.id === response.data.id)
+        if (index > -1) {
+            props.building.floors[index] = response.data
+
+
+            if (removeChildren) {
+                for (const unit of props.building.floors[index].units) {
+                    deleteUnit(props.building.floors[index], unit)
+                }
+            }
+        }
+        showSnackbar(`樓層 ${floor.floor_number} 已更新`)
+    }).catch(error => {
+        showSnackbar('更新樓層失敗', 'error')
+        console.error("Error updating floor:", error);
+    })
+}
+
+
+function deleteFloor(floor) {
+    axios.delete(`/buildings/${props.building.id}/floors/${floor.id}`).then(() => {
+        const index = props.building.floors.indexOf(floor)
+        if (index > -1) {
+            const deletedFloorNumber = floor.floor_number;
+            props.building.floors.splice(index, 1)
+
+
+            props.building.floors.slice(index).forEach(f => {
+                f.floor_number -= 1
+                updateFloor(f)
+            })
+            dialog.value = false
+            showSnackbar(`樓層 ${deletedFloorNumber} 已刪除`)
+
+
+            if (props.building.floors.length == 0) {
+                window.location.reload();
+            } else {
+                selectedFloorId.value = props.building.floors[props.building.floors.length - 1]?.id;
+            }
+        }
+    }).catch(error => {
+        showSnackbar('刪除樓層失敗', 'error')
+        console.error("Error deleting floor:", error);
+    })
+}
+
+
+function createUnit(floor, coords) {
+    floor.units = floor.units || [];
+    const newUnit = {
+        unit_number: floor.units.length + 1,
+        coordinates: coords,
+    };
+    axios.post(`/buildings/${props.building.id}/floors/${floor.id}/units`, newUnit).then(response => {
+        floor.units.push(response.data)
+        showSnackbar('單位已成功新增')
+    }).catch(error => {
+        showSnackbar('新增單位失敗', 'error')
+        console.error("Error creating unit:", error);
+    })
+}
+
+
+function updateUnit(floor, unit) {
+    axios.put(`/buildings/${props.building.id}/floors/${floor.id}/units/${unit.id}`, unit).then(response => {
+        const index = floor.units.findIndex(u => u.id === response.data.id)
+        if (index > -1) {
+            floor.units[index] = response.data
+        }
+        showSnackbar(`單位 ${unit.unit_number} 已更新`)
+    }).catch(error => {
+        showSnackbar('更新單位失敗', 'error')
+        console.error("Error updating unit:", error);
+    })
+}
+
+
+function deleteUnit(floor, unit) {
+    axios.delete(`/buildings/${props.building.id}/floors/${floor.id}/units/${unit.id}`).then(() => {
+        const index = floor.units.indexOf(unit)
+        if (index > -1) {
+            const deletedUnitNumber = unit.unit_number;
+            floor.units.splice(index, 1)
+
+
+            floor.units.slice(index).forEach(u => {
+                u.unit_number -= 1
+                updateUnit(floor, u)
+            })
+            dialog.value = false
+            showSnackbar(`單位 ${deletedUnitNumber} 已刪除`)
+        }
+    }).catch(error => {
+        showSnackbar('刪除單位失敗', 'error')
+        console.error("Error deleting unit:", error);
+    })
+}
+
+
+function createRoom(floor, unit, coords) {
+    unit.rooms = unit.rooms || [];
+    const newRoom = { room_number: unit.rooms.length + 1, coordinates: coords, walls: [] };
+    for (let i = 0; i < coords.length; i++) {
+        const p1 = coords[i];
+        const p2 = coords[(i + 1) % coords.length];
+        newRoom.walls.push({ coordinates: [p1, p2], windows: [] });
+    }
+    axios.post(`/buildings/${props.building.id}/floors/${floor.id}/units/${unit.id}/rooms`, newRoom).then(response => {
+        unit.rooms.push(response.data)
+        showSnackbar('房間已成功新增')
+    }).catch(error => {
+        showSnackbar('新增房間失敗', 'error')
+        console.error("Error creating room:", error);
+    })
+}
+
+
+function updateRoom(floor, unit, room) {
+    axios.put(`/buildings/${props.building.id}/floors/${floor.id}/units/${unit.id}/rooms/${room.id}`, room).then(response => {
+        const index = unit.rooms.findIndex(f => f.id === response.data.id)
+        if (index > -1) {
+            unit.rooms[index] = response.data
+        }
+        showSnackbar(`房間 ${room.room_number} 已更新`)
+    }).catch(error => {
+        showSnackbar('更新房間失敗', 'error')
+        console.error("Error updating room:", error);
+    })
+}
+
+
+function deleteRoom(floor, unit, room) {
+    axios.delete(`/buildings/${props.building.id}/floors/${floor.id}/units/${unit.id}/rooms/${room.id}`).then(() => {
+        const index = unit.rooms.indexOf(room)
+        if (index > -1) {
+            const deletedRoomNumber = room.room_number;
+            unit.rooms.splice(index, 1)
+
+
+            unit.rooms.slice(index).forEach(r => {
+                r.room_number -= 1
+                updateRoom(floor, unit, r)
+            })
+            dialog.value = false
+            showSnackbar(`房間 ${deletedRoomNumber} 已刪除`)
+        }
+    }).catch(error => {
+        showSnackbar('刪除房間失敗', 'error')
+        console.error("Error deleting room:", error);
+    })
+}
+
+
+function updateWall(floor, unit, room, wall) {
+    axios.put(`/buildings/${props.building.id}/floors/${floor.id}/units/${unit.id}/rooms/${room.id}/walls/${wall.id}`, wall).then(response => {
+        const index = room.walls.findIndex(w => w.id === response.data.id)
+        if (index > -1) {
+            room.walls[index] = response.data
+        }
+        showSnackbar(`墻壁 ${wall.id} 已更新`)
+    }).catch(error => {
+        showSnackbar('更新墻壁失敗', 'error')
+        console.error("Error updating wall:", error);
+    })
+}
+
+
+function createWindow(floor, unit, room, wall, coords) {
+    wall.windows = wall.windows || [];
+    const newWindow = { wall_id: wall.id, coordinates: coords };
+    axios.post(`/buildings/${props.building.id}/floors/${floor.id}/units/${unit.id}/rooms/${room.id}/walls/${wall.id}/windows`, newWindow).then(response => {
+        wall.windows.push(response.data)
+        showSnackbar('窗戶已成功新增')
+    }).catch(error => {
+        showSnackbar('新增窗戶失敗', 'error')
+        console.error("Error creating window:", error);
+    })
+}
+
+
+function updateWindow(floor, unit, room, wall, window) {
+    axios.put(`/buildings/${props.building.id}/floors/${floor.id}/units/${unit.id}/rooms/${room.id}/walls/${wall.id}/windows/${window.id}`, window).then(response => {
+        const index = wall.windows.findIndex(f => f.id === response.data.id)
+        if (index > -1) {
+            wall.windows[index] = response.data
+        }
+        showSnackbar(`窗戶 ${window.id} 已更新`)
+    }).catch(error => {
+        showSnackbar('更新窗戶失敗', 'error')
+        console.error("Error updating window:", error);
+    })
+}
+
+
+function deleteWindow(floor, unit, room, wall, window) {
+    axios.delete(`/buildings/${props.building.id}/floors/${floor.id}/units/${unit.id}/rooms/${room.id}/walls/${wall.id}/windows/${window.id}`).then(() => {
+        const index = wall.windows.indexOf(window)
+        if (index > -1) {
+            wall.windows.splice(index, 1)
+        }
+        showSnackbar(`窗戶 ${window.id} 已刪除`)
+    }).catch(error => {
+        showSnackbar('刪除窗戶失敗', 'error')
+        console.error("Error deleting window:", error);
+    })
+}
+
+
+function findParents(childObject) {
+    let floor, unit, room, wall;
+    const targetId = childObject.id;
+    const type = childObject.type;
+
+
+    if (type === 'floor') {
+        return { floor: childObject };
+    }
+
+
+    for (const f of props.building.floors) {
+        if (type === 'unit') {
+            if (f.units?.some(u => u.id === targetId)) {
+                return { floor: f, unit: childObject };
+            }
+        } else if (type === 'room') {
+            for (const u of f.units || []) {
+                if (u.rooms?.some(r => r.id === targetId)) {
+                    return { floor: f, unit: u, room: childObject };
+                }
+            }
+        } else if (type === 'wall') {
+            for (const u of f.units || []) {
+                for (const r of u.rooms || []) {
+                    if (r.walls?.some(w => w.id === targetId)) {
+                        return { floor: f, unit: u, room: r, wall: childObject };
+                    }
+                }
+            }
+        } else if (type === 'window') {
+            for (const u of f.units || []) {
+                for (const r of u.rooms || []) {
+                    for (const w of r.walls || []) {
+                        if (w.windows?.some(win => win.id === targetId)) {
+                            return { floor: f, unit: u, room: r, wall: w, window: childObject };
+                        }
+                    }
                 }
             }
         }
     }
-    return null;
+    return { floor, unit, room, wall };
 }
 
-const apiShapeService = {
-    async create(type, payload) {
-        let url = '';
-        const buildingId = props.building.id;
 
-        switch (type) {
-            case 'floor':
-                payload.floor_number = (buildingData.floors?.length || 0) + 1;
-                url = `/buildings/${buildingId}/floors`;
-                break;
-            case 'unit':
-                const floorId = drawingContext.value.floor.id;
-                payload.unit_number = (drawingContext.value.floor.units?.length || 0) + 1;
-                url = `/buildings/${buildingId}/floors/${floorId}/units`;
-                break;
-            case 'room':
-                const floorId_r = drawingContext.value.floor.id;
-                const unitId_r = drawingContext.value.unit.id;
-                payload.room_number = (drawingContext.value.unit.rooms?.length || 0) + 1;
-                url = `/buildings/${buildingId}/floors/${floorId_r}/units/${unitId_r}/rooms`;
-                break;
-            case 'window':
-                const floorId_w = drawingContext.value.floor.id;
-                const unitId_w = drawingContext.value.unit.id;
-                const roomId_w = drawingContext.value.room.id;
-                url = `/buildings/${buildingId}/floors/${floorId_w}/units/${unitId_w}/rooms/${roomId_w}/windows`;
-                break;
-            default:
-                throw new Error(`Unknown shape type for creation: ${type}`);
-        }
-        const response = await axios.post(url, payload);
-        return response.data;
-    },
-    async update(shape, newName) {
-        const buildingId = props.building.id;
-        const payload = { ...shape, name: newName };
-        let url = '';
-        const context = findParentContext(shape.id);
-        if (!context) throw new Error("Could not find context for shape update.");
-
-        switch (shape.type) {
-            case 'floor':
-                url = `/buildings/${buildingId}/floors/${shape.id}`;
-                break;
-            case 'unit':
-                url = `/buildings/${buildingId}/floors/${context.floorId}/units/${shape.id}`;
-                break;
-            case 'room':
-                url = `/buildings/${buildingId}/floors/${context.floorId}/units/${context.unitId}/rooms/${shape.id}`;
-                break;
-            case 'window':
-                url = `/buildings/${buildingId}/floors/${context.floorId}/units/${context.unitId}/rooms/${context.roomId}/windows/${shape.id}`;
-                break;
-            default:
-                throw new Error(`Unknown shape type for update: ${shape.type}`);
-        }
-        const response = await axios.put(url, payload);
-        return response.data;
-    },
-    async destroy(shape) {
-        const buildingId = props.building.id;
-        const context = findParentContext(shape.id);
-        if (!context) throw new Error("Could not find context for shape deletion.");
-        let url = '';
-
-        switch (shape.type) {
-            case 'floor':
-                url = `/buildings/${buildingId}/floors/${shape.id}`;
-                break;
-            case 'unit':
-                url = `/buildings/${buildingId}/floors/${context.floorId}/units/${shape.id}`;
-                break;
-            case 'room':
-                url = `/buildings/${buildingId}/floors/${context.floorId}/units/${context.unitId}/rooms/${shape.id}`;
-                break;
-            case 'window':
-                url = `/buildings/${buildingId}/floors/${context.floorId}/units/${context.unitId}/rooms/${context.roomId}/windows/${shape.id}`;
-                break;
-            default:
-                throw new Error(`Unknown shape type for deletion: ${shape.type}`);
-        }
-        await axios.delete(url);
-        return true;
+function handleUpdate(objectToUpdate) {
+    const { floor, unit, room, wall } = findParents(objectToUpdate);
+    switch (objectToUpdate.type) {
+        case 'floor':
+            updateFloor(objectToUpdate);
+            break;
+        case 'unit':
+            if (floor) updateUnit(floor, objectToUpdate);
+            break;
+        case 'room':
+            if (floor && unit) updateRoom(floor, unit, objectToUpdate);
+            break;
+        case 'wall':
+            if (floor && unit && room) updateWall(floor, unit, room, objectToUpdate);
+            break;
+        case 'window':
+            if (floor && unit && room && wall) updateWindow(floor, unit, room, wall, objectToUpdate);
+            break;
+    }
+}
+function handleDelete(objectToDelete) {
+    const { floor, unit, room, wall } = findParents(objectToDelete);
+    switch (objectToDelete.type) {
+        case 'floor':
+            deleteFloor(objectToDelete);
+            break;
+        case 'unit':
+            if (floor) deleteUnit(floor, objectToDelete);
+            break;
+        case 'room':
+            if (floor && unit) deleteRoom(floor, unit, objectToDelete);
+            break;
+        case 'window':
+            if (floor && unit && room && wall) deleteWindow(floor, unit, room, wall, objectToDelete);
+            break;
     }
 }
 
-const handleSpaceChange = newMode => {
-    resetDrawingState()
-    drawingMode.value = newMode
-    drawingState.value.mode = (newMode === 'window') ? 'select' : 'polygon'
+
+function getProcessedPointer(rawPointer) {
+    let point = { ...rawPointer };
+
+    if (snapToGrid.value) {
+        point.x = Math.round(point.x / gridSize) * gridSize;
+        point.y = Math.round(point.y / gridSize) * gridSize;
+    }
+
+    if (orthoMode.value && drawingShape.value === 'polygon' && currentPoints.value.length > 0) {
+        const lastPoint = currentPoints.value[currentPoints.value.length - 1];
+        const deltaX = Math.abs(point.x - lastPoint.x);
+        const deltaY = Math.abs(point.y - lastPoint.y);
+
+        if (deltaX > deltaY) {
+            point.y = lastPoint.y;
+        } else {
+            point.x = lastPoint.x;
+        }
+    }
+
+    return point;
 }
 
-const showShapeDialog = shape => {
-    activeShape.value = shape
-    editableInfo.value = { name: shape.name || '未命名' }
-    isDialogVisible.value = true
+
+function toTurfPolygonCoords(points) {
+    if (!points || points.length === 0) return [];
+    const coords = points.map(p => [p.x, p.y]);
+    coords.push(coords[0]);
+    return [coords];
 }
 
-const saveShapeChanges = async () => {
-    if (!activeShape.value) return;
-    isLoading.value = true;
-    try {
-        const updatedShapeData = await apiShapeService.update(activeShape.value, editableInfo.value.name);
-        const context = findParentContext(activeShape.value.id);
-        if (context) {
-            let itemIndex;
-            switch (activeShape.value.type) {
-                case 'floor':
-                    itemIndex = buildingData.floors.findIndex(f => f.id === activeShape.value.id);
-                    if (itemIndex > -1) buildingData.floors[itemIndex] = { ...buildingData.floors[itemIndex], ...updatedShapeData };
-                    break;
-                case 'unit':
-                    const parentFloor = buildingData.floors.find(f => f.id === context.floorId);
-                    itemIndex = parentFloor.units.findIndex(u => u.id === activeShape.value.id);
-                    if (itemIndex > -1) parentFloor.units[itemIndex] = { ...parentFloor.units[itemIndex], ...updatedShapeData };
-                    break;
-                case 'room':
-                    const pFloor = buildingData.floors.find(f => f.id === context.floorId);
-                    const pUnit = pFloor.units.find(u => u.id === context.unitId);
-                    itemIndex = pUnit.rooms.findIndex(r => r.id === activeShape.value.id);
-                    if (itemIndex > -1) pUnit.rooms[itemIndex] = { ...pUnit.rooms[itemIndex], ...updatedShapeData };
-                    break;
-            }
-        }
-        displaySnackbar('資訊已更新', 'success');
-        isDialogVisible.value = false;
-        notifyParentOfChanges();
-        refreshCanvas();
-    } catch (error) {
-        console.error("Failed to save shape changes:", error);
-        displaySnackbar('更新失敗', 'error');
-    } finally {
-        isLoading.value = false;
-    }
-};
 
-const removeShape = async () => {
-    if (!activeShape.value) return;
-    isLoading.value = true;
-    try {
-        await apiShapeService.destroy(activeShape.value);
-        const context = findParentContext(activeShape.value.id);
-        if (context) {
-            switch (activeShape.value.type) {
-                case 'floor':
-                    const floorIndex = buildingData.floors.findIndex(f => f.id === activeShape.value.id);
-                    if (floorIndex > -1) {
-                        buildingData.floors.splice(floorIndex, 1);
-                        if (drawingContext.value.floor?.id === activeShape.value.id) {
-                            drawingContext.value.floor = buildingData.floors[0] || null;
-                        }
-                    }
-                    break;
-                case 'unit':
-                    const parentFloor = buildingData.floors.find(f => f.id === context.floorId);
-                    const unitIndex = parentFloor.units.findIndex(u => u.id === activeShape.value.id);
-                    if (unitIndex > -1) {
-                        parentFloor.units.splice(unitIndex, 1);
-                        if (drawingContext.value.unit?.id === activeShape.value.id) drawingContext.value.unit = null;
-                    }
-                    break;
-                case 'room':
-                    const pFloor = buildingData.floors.find(f => f.id === context.floorId);
-                    const pUnit = pFloor.units.find(u => u.id === context.unitId);
-                    const roomIndex = pUnit.rooms.findIndex(r => r.id === activeShape.value.id);
-                    if (roomIndex > -1) {
-                        pUnit.rooms.splice(roomIndex, 1);
-                        if (drawingContext.value.room?.id === activeShape.value.id) drawingContext.value.room = null;
-                    }
-                    break;
-                case 'window':
-                    const pFloor_w = buildingData.floors.find(f => f.id === context.floorId);
-                    const pUnit_w = pFloor_w.units.find(u => u.id === context.unitId);
-                    const pRoom_w = pUnit_w.rooms.find(r => r.id === context.roomId);
-                    const windowIndex = pRoom_w.windows.findIndex(w => w.id === activeShape.value.id);
-                    if (windowIndex > -1) pRoom_w.windows.splice(windowIndex, 1);
-                    break;
-            }
-        }
-        displaySnackbar('圖形已刪除', 'success');
-        isDialogVisible.value = false;
-        notifyParentOfChanges();
-        refreshCanvas();
-    } catch (error) {
-        console.error("Failed to remove shape:", error);
-        displaySnackbar('刪除失敗', 'error');
-    } finally {
-        isLoading.value = false;
-    }
-};
 
-const resetDrawingState = () => {
-    drawingState.value.isDrawing = false
-    drawingState.value.points = []
-    drawingState.value.mousePosition = null
-    drawingState.value.snappedInfo = null
-    refreshCanvas()
-}
+function processNewShape(coords) {
+    const floor = props.building.floors.find(f => f.id === selectedFloorId.value);
 
-const getDistance = (p1, p2) => Math.hypot(p2.x - p1.x, p2.y - p1.y)
 
-const toGeoJsonPoint = point => turf.point([point.x, point.y])
-const toGeoJsonPolygon = points => {
-    if (!points || points.length < 3) return null
-    const coords = points.map(p => [p.x, p.y])
-    if (getDistance(points[0], points[points.length - 1]) > 1e-6) {
-        coords.push(coords[0])
-    }
-    return turf.polygon([coords])
-}
-
-const processCoordinates = rawPos => {
-    let pos = { ...rawPos }
-    drawingState.value.snappedInfo = null
-
-    if (drawingOptions.value.snapToFeatures) {
-        const snapTargets = drawableShapes.value.flatMap(s =>
-            (s.coordinates || []).map(p => ({ point: p, shape: s }))
-        );
-        (drawingState.value.points || []).forEach(p => snapTargets.push({ point: p, shape: null }));
-
-        let minDistance = SNAP_DISTANCE / canvasState.value.scale
-        let closestPoint = null
-
-        for (const target of snapTargets) {
-            const distance = getDistance(pos, target.point)
-            if (distance < minDistance) {
-                minDistance = distance
-                closestPoint = target.point
-            }
-        }
-        if (closestPoint) {
-            drawingState.value.snappedInfo = { type: 'vertex', point: closestPoint }
-            return { ...closestPoint };
-        }
-    }
-
-    if (drawingMode.value === 'window' && parentShape.value) {
-        const parentPolygon = toGeoJsonPolygon(parentShape.value.coordinates)
-        if (parentPolygon) {
-            const parentLine = turf.polygonToLine(parentPolygon)
-            const snapped = turf.pointOnLine(parentLine, toGeoJsonPoint(pos))
-            const snappedPos = { x: snapped.geometry.coordinates[0], y: snapped.geometry.coordinates[1] }
-            drawingState.value.snappedInfo = { type: 'line', point: snappedPos }
-            return snappedPos
-        }
-    }
-
-    if (drawingOptions.value.orthoMode && drawingState.value.points.length > 0) {
-        const lastPoint = drawingState.value.points[drawingState.value.points.length - 1]
-        if (Math.abs(pos.x - lastPoint.x) > Math.abs(pos.y - lastPoint.y)) pos.y = lastPoint.y
-        else pos.x = lastPoint.x
-    }
-    return pos
-}
-
-const createAndSaveShape = async () => {
-    const { points } = drawingState.value;
-    if (points.length < 3) {
-        displaySnackbar('多邊形至少需要3個點', 'warning'); resetDrawingState(); return;
-    }
-
-    const newShapePolygon = toGeoJsonPolygon(points);
-    if (!newShapePolygon) { displaySnackbar('無效的圖形', 'error'); return; }
-
-    if (parentShape.value) {
-        const parentPolygon = toGeoJsonPolygon(parentShape.value.coordinates);
-        if (!turf.booleanWithin(newShapePolygon, parentPolygon)) {
-            displaySnackbar(`繪製的${drawingMode.value}必須完全在父層級範圍內`, 'error'); return;
-        }
-    }
-
-    for (const sibling of siblingShapes.value) {
-        const siblingPolygon = toGeoJsonPolygon(sibling.coordinates);
-        if (siblingPolygon && (turf.booleanOverlap(newShapePolygon, siblingPolygon) || turf.booleanContains(newShapePolygon, siblingPolygon) || turf.booleanContains(siblingPolygon, newShapePolygon))) {
-            displaySnackbar(`繪製的${drawingMode.value}不能與同層級的其他空間重疊`, 'error'); return;
-        }
-    }
-
-    const newShapeData = {
-        name: `新${drawingMode.value}`,
-        coordinates: points,
-        area: calculatePolygonArea(points),
-    };
-
-    const type = drawingMode.value;
-    if (type === 'floor') newShapeData.units = [];
-    if (type === 'unit') newShapeData.rooms = [];
-    if (type === 'room') newShapeData.windows = [];
-
-    try {
-        isLoading.value = true;
-        const serverResponse = await apiShapeService.create(drawingMode.value, newShapeData);
-
-        if (serverResponse) {
-            const createdShape = { ...newShapeData, ...serverResponse };
-            const targetCollection = parentShape.value ? (parentShape.value[`${drawingMode.value}s`]) : buildingData.floors;
-            if (Array.isArray(targetCollection)) {
-                targetCollection.push(createdShape);
-            }
-            displaySnackbar('圖形建立成功', 'success');
-            notifyParentOfChanges();
-        }
-    } catch (error) {
-        console.error("Failed to create shape:", error);
-        displaySnackbar('建立失敗', 'error');
-    } finally {
-        isLoading.value = false;
-        resetDrawingState();
-    }
-};
-
-const handleMousePress = event => {
-    event.preventDefault()
-    if (event.button === 1) {
-        canvasState.value.isPanning = true
-        canvasState.value.panStart = { x: event.clientX, y: event.clientY }
-        return
-    }
-    if (event.button === 2) {
-        if (drawingState.value.isDrawing) resetDrawingState()
-        return
-    }
-}
-
-const handleMouseMovement = event => {
-    if (canvasState.value.isPanning) {
-        const { scale } = canvasState.value;
-        const dx = (event.clientX - canvasState.value.panStart.x) / scale;
-        const dy = (event.clientY - canvasState.value.panStart.y) / scale;
-        canvasState.value.offset.x += dx;
-        canvasState.value.offset.y += dy;
-        canvasState.value.panStart = { x: event.clientX, y: event.clientY };
-        refreshCanvas();
+    if (drawingMode.value !== 'floor' && !floor) {
+        showSnackbar("無效的操作，請先選擇一個樓層。", "warning");
         return;
     }
 
-    const rect = canvasRef.value.getBoundingClientRect();
-    const worldPos = convertScreenToWorld(event.clientX - rect.left, event.clientY - rect.top);
-    drawingState.value.mousePosition = worldPos;
-    refreshCanvas();
-}
 
-const handleMouseRelease = async event => {
-    if (canvasState.value.isPanning && event.button === 1) {
-        canvasState.value.isPanning = false
-    }
-}
-
-const handleCanvasClick = async event => {
-    if (event.button !== 0 || canvasState.value.isPanning) return
-
-    const rect = canvasRef.value.getBoundingClientRect();
-    const worldPos = convertScreenToWorld(event.clientX - rect.left, event.clientY - rect.top);
-    const finalPos = processCoordinates(worldPos)
-
-    if (drawingState.value.mode === 'select') {
-        if (drawingMode.value === 'window' && parentShape.value) {
-            const newWindowData = { name: '新窗戶', coordinates: [finalPos] };
-            isLoading.value = true;
-            try {
-                const serverResponse = await apiShapeService.create('window', newWindowData);
-                if (serverResponse) {
-                    const createdWindow = { ...newWindowData, ...serverResponse };
-                    if (!drawingContext.value.room.windows) drawingContext.value.room.windows = []
-                    drawingContext.value.room.windows.push(createdWindow)
-                    displaySnackbar('窗戶已放置', 'success');
-                    notifyParentOfChanges();
-                    refreshCanvas();
-                }
-            } catch (error) {
-                console.error("Failed to create window:", error);
-                displaySnackbar('放置窗戶失敗', 'error');
-            } finally {
-                isLoading.value = false;
-            }
-            return
-        }
-
-        const clickedShape = drawableShapes.value.slice().reverse().find(s => s.coordinates && s.coordinates.length > 2 && checkPointInPolygon(worldPos, s.coordinates))
-        if (clickedShape) {
-            showShapeDialog(clickedShape)
-            if (clickedShape.type === 'unit') drawingContext.value.unit = clickedShape
-            if (clickedShape.type === 'room') drawingContext.value.room = clickedShape
-        }
-    } else if (drawingState.value.mode === 'polygon') {
-        if (parentShape.value) {
-            const parentPolygon = toGeoJsonPolygon(parentShape.value.coordinates);
-            if (!turf.booleanPointInPolygon(toGeoJsonPoint(finalPos), parentPolygon)) {
-                displaySnackbar('點必須在父層級範圍內', 'warning');
+    switch (drawingMode.value) {
+        case 'floor':
+            updateFloor(floor, coords, true);
+            break;
+        case 'unit':
+            if (!floor.coordinates || floor.coordinates.length < 3) {
+                showSnackbar("樓層邊界尚未定義，無法新增單位。", "error");
                 return;
             }
+            const floorPolygon = turf.polygon(toTurfPolygonCoords(floor.coordinates));
+            const unitPolygon = turf.polygon(toTurfPolygonCoords(coords));
+
+            if (!turf.booleanContains(floorPolygon, unitPolygon)) {
+                showSnackbar("新增的單位必須完全繪製在樓層範圍內。", "error");
+                return;
+            }
+
+            createUnit(floor, coords);
+            break;
+        case 'room':
+            const roomPolygon = turf.polygon(toTurfPolygonCoords(coords));
+            const isValidUnit = unit => unit.coordinates && unit.coordinates.length >= 3;
+            const validUnits = (floor.units || []).filter(isValidUnit);
+
+
+            let targetUnit = validUnits.find(unit =>
+                turf.booleanContains(
+                    turf.polygon(toTurfPolygonCoords(unit.coordinates)),
+                    roomPolygon
+                )
+            );
+
+
+            if (!targetUnit) {
+                showSnackbar("無法確定房間的歸屬單位。請確保房間完全繪製在一個單位內部。", "error");
+                return;
+            }
+
+
+            createRoom(floor, targetUnit, coords);
+            break;
+    }
+
+
+    setTimeout(() => { renderFloor(selectedFloorId.value); }, 100);
+    resetDrawingState();
+}
+
+
+
+function finishPolygonDrawing() {
+    if (currentPoints.value.length < 3) {
+        resetDrawingState();
+        return;
+    }
+    processNewShape([...currentPoints.value]);
+    resetDrawingState();
+}
+
+
+
+function placeWindow(pointer) {
+    const clickPoint = turf.point([pointer.x, pointer.y]);
+    const shapes = fabricCanvas.getObjects().filter(obj => obj.originalObject && obj.originalObject.type === 'wall');
+
+
+    let wall;
+    let minDistance = Infinity;
+
+
+    for (const shape of shapes) {
+        const lineCoords = shape.originalObject.coordinates.map(point => [point.x, point.y]);
+        const line = turf.lineString(lineCoords);
+        const distance = turf.pointToLineDistance(clickPoint, line);
+        if (distance < minDistance) {
+            minDistance = distance;
+            wall = shape.originalObject;
         }
-
-        if (drawingState.value.snappedInfo?.type === 'vertex' && drawingState.value.points.length > 2 && getDistance(finalPos, drawingState.value.points[0]) < 1e-6) {
-            createAndSaveShape()
-            return
-        }
-        drawingState.value.isDrawing = true
-        drawingState.value.points.push(finalPos)
-        refreshCanvas()
-    }
-}
-
-const handleDoubleClick = event => {
-    if (drawingState.value.mode === 'polygon' && drawingState.value.isDrawing) {
-        event.preventDefault()
-        createAndSaveShape()
-    }
-}
-
-const convertScreenToWorld = (screenX, screenY) => {
-    if (!canvasRef.value) return { x: 0, y: 0 };
-    const { width, height } = canvasRef.value.getBoundingClientRect();
-    const { scale, offset } = canvasState.value;
-    const worldX = (screenX - width / 2) / scale - offset.x;
-    const worldY = (screenY - height / 2) / scale - offset.y;
-    return { x: worldX, y: worldY };
-}
-
-const applyCanvasTransform = () => {
-    const { width, height } = canvasRef.value.getBoundingClientRect();
-    const { scale, offset } = canvasState.value;
-    canvasContext.setTransform(1, 0, 0, 1, 0, 0);
-    canvasContext.translate(width / 2, height / 2);
-    canvasContext.scale(scale, scale);
-    canvasContext.translate(offset.x, offset.y);
-}
-
-const drawGridLines = () => {
-    const { width, height } = canvasRef.value
-    const scale = canvasState.value.scale
-    const viewLeft = -canvasState.value.offset.x - (width / 2) / scale
-    const viewTop = -canvasState.value.offset.y - (height / 2) / scale
-    const viewRight = viewLeft + width / scale
-    const viewBottom = viewTop + height / scale
-    const startX = Math.floor(viewLeft / GRID_SIZE) * GRID_SIZE
-    const endX = Math.ceil(viewRight / GRID_SIZE) * GRID_SIZE
-    const startY = Math.floor(viewTop / GRID_SIZE) * GRID_SIZE
-    const endY = Math.ceil(viewBottom / GRID_SIZE) * GRID_SIZE
-    canvasContext.strokeStyle = '#e0e0e0'
-    canvasContext.lineWidth = 1 / scale
-    for (let x = startX; x <= endX; x += GRID_SIZE) { canvasContext.beginPath(); canvasContext.moveTo(x, viewTop); canvasContext.lineTo(x, viewBottom); canvasContext.stroke() }
-    for (let y = startY; y <= endY; y += GRID_SIZE) { canvasContext.beginPath(); canvasContext.moveTo(viewLeft, y); canvasContext.lineTo(viewRight, y); canvasContext.stroke() }
-}
-
-const drawOriginMarker = () => {
-    const scale = canvasState.value.scale
-    const markerSize = 10 / scale
-    const labelOffset = 5 / scale
-    canvasContext.strokeStyle = 'rgba(255, 0, 0, 0.5)'; canvasContext.lineWidth = 1 / scale
-    canvasContext.beginPath(); canvasContext.moveTo(-markerSize, 0); canvasContext.lineTo(markerSize, 0); canvasContext.moveTo(0, -markerSize); canvasContext.lineTo(0, markerSize); canvasContext.stroke()
-    canvasContext.fillStyle = 'rgba(255, 0, 0, 0.7)'; canvasContext.font = `${12 / scale}px sans-serif`
-    canvasContext.textAlign = 'left'; canvasContext.textBaseline = 'top'; canvasContext.fillText('(0,0)', labelOffset, labelOffset)
-}
-
-const refreshCanvas = () => {
-    if (!canvasContext || !canvasRef.value) return;
-    const dpr = window.devicePixelRatio || 1;
-    const { width, height } = canvasRef.value.getBoundingClientRect();
-
-    canvasContext.save();
-    canvasContext.setTransform(dpr, 0, 0, dpr, 0, 0);
-    canvasContext.clearRect(0, 0, width, height);
-    canvasContext.restore();
-
-    canvasContext.save();
-    applyCanvasTransform();
-
-    drawGridLines();
-    drawOriginMarker();
-
-    if (drawableShapes.value.length > 0) {
-        drawableShapes.value.forEach(s => renderShape(s));
     }
 
-    if (drawingState.value.isDrawing) renderTempShape()
-    if (drawingState.value.snappedInfo) renderSnapIndicator()
-    canvasContext.restore()
-}
 
-const renderShape = shape => {
-    if (!canvasContext || !shape.coordinates || shape.coordinates.length === 0) return
+    if (!wall) {
+        showSnackbar("請點擊離牆壁更近的位置以放置窗戶。", "warning");
+        return;
+    }
 
-    canvasContext.strokeStyle = shape.style.stroke
-    canvasContext.lineWidth = shape.style.lineWidth / canvasState.value.scale
 
-    if (shape.type === 'window') {
-        canvasContext.beginPath()
-        canvasContext.arc(shape.coordinates[0].x, shape.coordinates[0].y, shape.style.lineWidth / 2 / canvasState.value.scale, 0, 2 * Math.PI)
-        canvasContext.fillStyle = shape.style.stroke
-        canvasContext.fill()
+    const { floor, unit, room } = findParents(wall);
+
+
+    if (floor && unit && room && wall) {
+        const coords = [{ x: pointer.x, y: pointer.y }];
+        createWindow(floor, unit, room, wall, coords)
+        resetDrawingState();
     } else {
-        canvasContext.fillStyle = shape.style.fill
-        canvasContext.beginPath()
-        canvasContext.moveTo(shape.coordinates[0].x, shape.coordinates[0].y)
-        for (let i = 1; i < shape.coordinates.length; i++) {
-            canvasContext.lineTo(shape.coordinates[i].x, shape.coordinates[i].y)
+        showSnackbar("無法定位窗戶所屬的牆壁。", "error");
+    }
+}
+
+
+onMounted(() => {
+    fabricCanvas = new Canvas(canvasEl.value, {
+        backgroundColor: '#f3f3f3',
+        selection: true,
+        stopContextMenu: true,
+        fireRightClick: true,
+        fireMiddleClick: true,
+    });
+    fabricCanvas.defaultCursor = 'default';
+    fabricCanvas.hoverCursor = 'default';
+    fabricCanvas.moveCursor = 'default';
+
+
+    handleResize();
+    const { width, height } = canvasContainer.value.getBoundingClientRect();
+    const center = { x: width / 2, y: height / 2 };
+    fabricCanvas.setViewportTransform([1, 0, 0, 1, center.x, center.y]);
+
+
+    fabricCanvas.renderAll();
+
+
+    resizeObserver = new ResizeObserver(handleResize);
+    if (canvasContainer.value) {
+        resizeObserver.observe(canvasContainer.value);
+    }
+
+
+    addCanvasEventListeners();
+
+
+    if (props.building.floors && props.building.floors.length > 0) {
+        selectedFloorId.value = props.building.floors[0]?.id;
+    }
+});
+
+
+onUnmounted(() => {
+    if (resizeObserver && canvasContainer.value) {
+        resizeObserver.unobserve(canvasContainer.value);
+    }
+    window.removeEventListener('keydown', handleKeydown);
+    if (fabricCanvas) {
+        fabricCanvas.off();
+        fabricCanvas.dispose();
+    }
+});
+
+
+watch(selectedFloorId, (newFloorId, oldFloorId) => {
+    if (!fabricCanvas) return;
+    if (newFloorId !== oldFloorId && drawingMode.value !== 'none') {
+        resetDrawingState();
+    }
+    if (newFloorId) {
+        renderFloor(newFloorId);
+    } else {
+        fabricCanvas.clear();
+        fabricCanvas.requestRenderAll();
+    }
+}, { immediate: true });
+
+
+function renderFloor(floorId) {
+    if (!fabricCanvas) return;
+    fabricCanvas.clear();
+    const floor = props.building.floors.find(f => f.id === floorId);
+    if (!floor) {
+        fabricCanvas.requestRenderAll();
+        return;
+    };
+
+
+    if (floor.coordinates) {
+        const floorShape = new Polygon(floor.coordinates, { fill: 'rgba(0,0,255,0.1)', stroke: 'blue', strokeWidth: 2, selectable: false, objectCaching: false, originalObject: floor });
+        fabricCanvas.add(floorShape);
+    }
+
+
+    floor.units?.forEach(unit => {
+        if (unit.coordinates) {
+            const unitShape = new Polygon(unit.coordinates, { fill: 'rgba(0,255,0,0.1)', stroke: 'green', strokeWidth: 2, selectable: false, objectCaching: false, originalObject: unit });
+            fabricCanvas.add(unitShape);
         }
-        canvasContext.closePath()
-        canvasContext.stroke()
-        canvasContext.fill()
+        unit.rooms?.forEach(room => {
+            if (room.coordinates) {
+                const roomShape = new Polygon(room.coordinates, { fill: 'rgba(255,165,0,0.1)', stroke: 'orange', strokeWidth: 2, selectable: false, objectCaching: false, originalObject: room });
+                fabricCanvas.add(roomShape);
+            }
+            room.walls?.forEach(wall => {
+                if (wall.coordinates && wall.coordinates.length == 2) {
+                    const p1 = wall.coordinates[0];
+                    const p2 = wall.coordinates[1];
+                    const wallLine = new Line([p1.x, p1.y, p2.x, p2.y], { stroke: 'purple', strokeWidth: 1, selectable: false, objectCaching: false, originalObject: wall }
+                    );
+                    fabricCanvas.add(wallLine);
+                }
+            });
+        });
+    });
+
+
+    fabricCanvas.requestRenderAll();
+}
+
+
+function drawGrid() {
+    if (!fabricCanvas) return;
+    const ctx = fabricCanvas.getContext();
+    const width = fabricCanvas.getWidth();
+    const height = fabricCanvas.getHeight();
+    const zoom = fabricCanvas.getZoom();
+    const vpt = fabricCanvas.viewportTransform;
+    const pan = { x: vpt[4], y: vpt[5] };
+
+
+    const xStart = -pan.x / zoom;
+    const yStart = -pan.y / zoom;
+    const xEnd = xStart + width / zoom;
+    const yEnd = yStart + height / zoom;
+
+
+    ctx.save();
+    ctx.strokeStyle = '#ccc';
+    ctx.lineWidth = 1;
+
+
+    for (let x = Math.floor(xStart / gridSize) * gridSize; x < xEnd; x += gridSize) {
+        const canvasX = x * zoom + pan.x;
+        ctx.beginPath();
+        ctx.moveTo(canvasX, 0);
+        ctx.lineTo(canvasX, height);
+        ctx.stroke();
+    }
+
+
+    for (let y = Math.floor(yStart / gridSize) * gridSize; y < yEnd; y += gridSize) {
+        const canvasY = y * zoom + pan.y;
+        ctx.beginPath();
+        ctx.moveTo(0, canvasY);
+        ctx.lineTo(width, canvasY);
+        ctx.stroke();
+    }
+
+
+    const axisX = pan.x;
+    const axisY = pan.y;
+    ctx.strokeStyle = '#999';
+    ctx.beginPath();
+    ctx.moveTo(axisX, 0); ctx.lineTo(axisX, height);
+    ctx.moveTo(0, axisY); ctx.lineTo(width, axisY);
+    ctx.stroke();
+    ctx.fillStyle = 'red';
+    ctx.font = '12px Arial';
+    ctx.fillText('(0,0)', axisX + 5, axisY + 15);
+    ctx.strokeStyle = 'red';
+    const crossSize = 10;
+    ctx.beginPath();
+    ctx.moveTo(axisX - crossSize, axisY); ctx.lineTo(axisX + crossSize, axisY);
+    ctx.moveTo(axisX, axisY - crossSize); ctx.lineTo(axisX, axisY + crossSize);
+    ctx.stroke();
+
+
+    ctx.restore();
+}
+
+
+function startDrawing(mode) {
+    drawingMode.value = mode;
+    if (drawingShape.value === 'polygon') {
+        currentPoints.value = [];
     }
 }
 
-const renderTempShape = () => {
-    const { points, mousePosition } = drawingState.value
-    if (points.length === 0) return
 
-    canvasContext.strokeStyle = '#3388ff'
-    canvasContext.lineWidth = 2 / canvasState.value.scale
-    canvasContext.setLineDash([5 / canvasState.value.scale, 5 / canvasState.value.scale])
+function handlePolygonClick(pointer) {
+    const point = { x: pointer.x, y: pointer.y };
+    currentPoints.value.push(point);
 
-    canvasContext.beginPath()
-    canvasContext.moveTo(points[0].x, points[0].y)
-    for (let i = 1; i < points.length; i++) canvasContext.lineTo(points[i].x, points[i].y)
 
-    if (mousePosition) {
-        const processedMousePos = processCoordinates(mousePosition)
-        canvasContext.lineTo(processedMousePos.x, processedMousePos.y)
+    const pointCircle = new Circle({
+        radius: 4, fill: 'rgba(68, 85, 166, 0.7)', stroke: 'rgba(255,255,255,0.5)',
+        strokeWidth: 1, left: point.x, top: point.y,
+        originX: 'center', originY: 'center',
+        selectable: false, evented: false,
+    });
+    fabricCanvas.add(pointCircle);
+    previewPoints.push(pointCircle);
+
+
+    if (currentPoints.value.length > 1) {
+        const lastPoint = currentPoints.value[currentPoints.value.length - 2];
+        const pathLine = new Line([lastPoint.x, lastPoint.y, point.x, point.y], {
+            stroke: 'rgba(0, 0, 0, 0.4)', strokeWidth: 2,
+            selectable: false, evented: false,
+        });
+        fabricCanvas.add(pathLine);
+        previewPathLines.push(pathLine);
     }
-    canvasContext.stroke()
-    canvasContext.setLineDash([])
 }
 
-const renderSnapIndicator = () => {
-    const { snappedInfo } = drawingState.value
-    if (!snappedInfo) return
-    canvasContext.beginPath()
-    canvasContext.arc(snappedInfo.point.x, snappedInfo.point.y, (SNAP_DISTANCE / 2) / canvasState.value.scale, 0, 2 * Math.PI)
-    canvasContext.fillStyle = 'rgba(255, 140, 0, 0.7)'
-    canvasContext.fill()
-}
 
-const calculatePolygonArea = polygonPoints => {
-    if (!polygonPoints || polygonPoints.length < 3) return 0
-    const polygon = toGeoJsonPolygon(polygonPoints)
-    return polygon ? turf.area(polygon) * PIXEL_TO_SQ_METER * PIXEL_TO_SQ_METER : 0;
-}
+function resetDrawingState() {
+    drawingMode.value = 'none';
+    currentPoints.value = [];
+    isDrawingRect = false;
 
-const checkPointInPolygon = (point, polygon) => {
-    if (!polygon || polygon.length < 3) return false
-    return turf.booleanPointInPolygon(toGeoJsonPoint(point), toGeoJsonPolygon(polygon))
-}
 
-const setupCanvas = () => {
-    const canvas = canvasRef.value
-    if (!canvas) return
-    canvas.width = canvas.offsetWidth
-    canvas.height = canvas.offsetHeight
-    canvasContext = canvas.getContext('2d')
+    if (fabricCanvas) {
+        if (previewLine) fabricCanvas.remove(previewLine);
+        if (previewRect) fabricCanvas.remove(previewRect);
 
-    const eventListeners = {
-        wheel: handleWheelZoom, mousedown: handleMousePress, mousemove: handleMouseMovement,
-        mouseup: handleMouseRelease, click: handleCanvasClick, dblclick: handleDoubleClick,
-        contextmenu: e => e.preventDefault(),
+
+        previewPoints.forEach(p => fabricCanvas.remove(p));
+        previewPathLines.forEach(l => fabricCanvas.remove(l));
+
+
+        previewLine = null;
+        previewRect = null;
+        rectOrigin = null;
+        previewPoints = [];
+        previewPathLines = [];
+        fabricCanvas.requestRenderAll();
     }
-    for (const event in eventListeners) canvas.addEventListener(event, eventListeners[event])
-    onUnmounted(() => {
-        for (const event in eventListeners) canvas.removeEventListener(event, eventListeners[event])
-    })
-    refreshCanvas()
 }
 
-const zoomIn = () => {
-    const rect = canvasRef.value.getBoundingClientRect();
-    const centerX = rect.width / 2;
-    const centerY = rect.height / 2;
-    handleWheelZoom({ deltaY: -1, clientX: rect.left + centerX, clientY: rect.top + centerY, preventDefault: () => { } });
+
+
+function handleKeydown(e) {
+    if (e.key === 'Enter' && drawingShape.value === 'polygon' && ['floor', 'unit', 'room'].includes(drawingMode.value)) {
+        finishPolygonDrawing();
+    } else if (e.key === 'Escape') {
+        resetDrawingState();
+    }
 }
 
-const zoomOut = () => {
-    const rect = canvasRef.value.getBoundingClientRect();
-    const centerX = rect.width / 2;
-    const centerY = rect.height / 2;
-    handleWheelZoom({ deltaY: 1, clientX: rect.left + centerX, clientY: rect.top + centerY, preventDefault: () => { } });
+
+
+function addCanvasEventListeners() {
+    fabricCanvas.on('after:render', drawGrid);
+
+
+
+    fabricCanvas.on('mouse:down', (e) => {
+        const nativeEvent = e.e;
+        const button = nativeEvent.button;
+        const isLeftClick = button === 0;
+        const isMiddleClick = button === 1;
+        const isDrawingOff = drawingMode.value === 'none';
+
+
+        if (isMiddleClick) {
+            isPanning = true;
+            lastPosX = nativeEvent.clientX;
+            lastPosY = nativeEvent.clientY;
+            return;
+        }
+
+
+        if (e.target && e.target.originalObject && !isPanning && isDrawingOff) {
+            activeObject.value = e.target.originalObject;
+            dialog.value = true;
+            return;
+        }
+
+
+        if (!isLeftClick || isDrawingOff) return;
+
+        // ===== 修改：使用處理過的座標 =====
+        const rawPointer = fabricCanvas.getPointer(nativeEvent);
+        const pointer = getProcessedPointer(rawPointer);
+        // ===== 修改結束 =====
+
+        switch (drawingMode.value) {
+            case 'window':
+                placeWindow(pointer);
+                break;
+            default:
+                switch (drawingShape.value) {
+                    case 'polygon':
+                        handlePolygonClick(pointer);
+                        break;
+                    case 'rectangle':
+                        isDrawingRect = true;
+                        rectOrigin = { x: pointer.x, y: pointer.y };
+                        previewRect = new Rect({
+                            left: rectOrigin.x,
+                            top: rectOrigin.y,
+                            width: 0,
+                            height: 0,
+                            fill: 'rgba(0, 150, 255, 0.2)',
+                            stroke: 'rgba(0, 100, 200, 0.8)',
+                            strokeWidth: 1,
+                            selectable: false,
+                            evented: false
+                        });
+                        fabricCanvas.add(previewRect);
+                        break;
+                    default:
+                        break;
+                }
+                break;
+        }
+    });
+
+
+    fabricCanvas.on('mouse:move', (e) => {
+        if (isPanning) {
+            const nativeEvent = e.e;
+            const delta = new Point(nativeEvent.clientX - lastPosX, nativeEvent.clientY - lastPosY);
+            fabricCanvas.relativePan(delta);
+            lastPosX = nativeEvent.clientX;
+            lastPosY = nativeEvent.clientY;
+            return;
+        }
+
+        const rawPointer = fabricCanvas.getPointer(e.e);
+        const pointer = getProcessedPointer(rawPointer);
+
+        if (drawingShape.value === 'polygon' && currentPoints.value.length > 0) {
+            const lastPoint = currentPoints.value[currentPoints.value.length - 1];
+            if (!previewLine) {
+                previewLine = new Line([lastPoint.x, lastPoint.y, pointer.x, pointer.y], {
+                    stroke: 'rgba(0, 0, 0, 0.5)', strokeDashArray: [5, 5],
+                    selectable: false, evented: false,
+                });
+                fabricCanvas.add(previewLine);
+            } else {
+                previewLine.set({ x1: lastPoint.x, y1: lastPoint.y, x2: pointer.x, y2: pointer.y });
+            }
+        }
+
+
+        if (isDrawingRect && previewRect) {
+            let left = rectOrigin.x;
+            let top = rectOrigin.y;
+            let width = pointer.x - rectOrigin.x;
+            let height = pointer.y - rectOrigin.y;
+            if (width < 0) {
+                left = pointer.x;
+                width = Math.abs(width);
+            }
+            if (height < 0) {
+                top = pointer.y;
+                height = Math.abs(height);
+            }
+            previewRect.set({ left, top, width, height });
+        }
+        fabricCanvas.requestRenderAll();
+    });
+
+
+    fabricCanvas.on('mouse:up', (e) => {
+        isPanning = false;
+
+
+        if (isDrawingRect && previewRect) {
+            const rawPointer = fabricCanvas.getPointer(e.e);
+            const pointer = getProcessedPointer(rawPointer);
+
+            let left = rectOrigin.x;
+            let top = rectOrigin.y;
+            let width = pointer.x - rectOrigin.x;
+            let height = pointer.y - rectOrigin.y;
+
+            if (width < 0) {
+                left = pointer.x;
+                width = Math.abs(width);
+            }
+            if (height < 0) {
+                top = pointer.y;
+                height = Math.abs(height);
+            }
+
+            const coords = [
+                { x: left, y: top },
+                { x: left + width, y: top },
+                { x: left + width, y: top + height },
+                { x: left, y: top + height },
+            ];
+            processNewShape(coords);
+            resetDrawingState();
+        }
+    });
+
+
+    fabricCanvas.on('mouse:wheel', (e) => {
+        const nativeEvent = e.e;
+        const delta = nativeEvent.deltaY;
+        let zoom = fabricCanvas.getZoom();
+        zoom *= 0.999 ** delta;
+        if (zoom > 20) zoom = 20;
+        if (zoom < 0.1) zoom = 0.1;
+        fabricCanvas.zoomToPoint({ x: nativeEvent.offsetX, y: nativeEvent.offsetY }, zoom);
+        nativeEvent.preventDefault();
+        nativeEvent.stopPropagation();
+    });
+    window.addEventListener('keydown', handleKeydown);
 }
-const resetZoom = () => { canvasState.value.scale = 1; refreshCanvas() }
-const resetPan = () => {
-    canvasState.value.offset = { x: 0, y: 0 }
-    refreshCanvas()
+
+
+function handleResize() {
+    if (canvasContainer.value && fabricCanvas) {
+        const { width, height } = canvasContainer.value.getBoundingClientRect();
+        fabricCanvas.setWidth(width);
+        fabricCanvas.setHeight(height);
+        if (fabricCanvas.viewportTransform) {
+            fabricCanvas.requestRenderAll();
+        }
+    }
 }
-
-const handleWheelZoom = event => {
-    event.preventDefault()
-    const canvas = canvasRef.value
-    const rect = canvas.getBoundingClientRect()
-    const mouseX = event.clientX - rect.left
-    const mouseY = event.clientY - rect.top
-
-    const worldPosBefore = convertScreenToWorld(mouseX, mouseY)
-
-    const oldScale = canvasState.value.scale
-    const newScale = event.deltaY < 0 ? oldScale * 1.1 : oldScale / 1.1
-    canvasState.value.scale = Math.max(0.1, Math.min(10, newScale))
-
-    const worldPosAfter = convertScreenToWorld(mouseX, mouseY)
-
-    canvasState.value.offset.x += worldPosAfter.x - worldPosBefore.x
-    canvasState.value.offset.y += worldPosAfter.y - worldPosBefore.y
-
-    refreshCanvas()
-}
-
-onMounted(() => nextTick(setupCanvas))
 </script>
 
+
 <template>
-    <v-snackbar v-model="snackbar.isVisible" :color="snackbar.color" :timeout="4000" location="top">
-        {{ snackbar.text }}
-        <template #actions><v-btn variant="text" @click="snackbar.isVisible = false">關閉</v-btn></template>
-    </v-snackbar>
-    <v-dialog v-model="isDialogVisible" max-width="500px" persistent>
-        <v-card v-if="activeShape">
-            <v-card-title class="text-h5 text-primary"><v-icon
-                    class="mr-2">mdi-pencil-box-outline</v-icon>編輯資訊</v-card-title>
-            <v-divider />
-            <v-card-text>
-                <v-text-field v-model="editableInfo.name" label="名稱" variant="outlined" density="compact"
-                    class="mb-4" />
-                <v-list-item class="px-0" v-if="activeShape.area">
-                    <v-list-item-title class="font-weight-bold">面積</v-list-item-title>
-                    <v-list-item-subtitle>{{ Math.round(activeShape.area) }} 平方米</v-list-item-subtitle>
-                </v-list-item>
-            </v-card-text>
-            <v-divider />
-            <v-card-actions>
-                <v-btn color="error" variant="text" @click="removeShape">刪除</v-btn>
-                <v-spacer />
-                <v-btn variant="text" @click="isDialogVisible = false">取消</v-btn>
-                <v-btn color="primary" variant="flat" @click="saveShapeChanges">儲存</v-btn>
-            </v-card-actions>
-        </v-card>
-    </v-dialog>
+    <v-card flat>
+        <v-snackbar v-model="snackbar.show" :color="snackbar.color" :timeout="3000" location="top">
+            {{ snackbar.text }}
+            <template v-slot:actions>
+                <v-btn color="white" variant="text" @click="snackbar.show = false">
+                    關閉
+                </v-btn>
+            </template>
+        </v-snackbar>
 
-    <v-card class="ma-4">
-        <v-card-title class="pa-4 bg-primary text-white">
-            <v-icon>mdi-floor-plan</v-icon> 樓層平面圖繪製
-        </v-card-title>
 
-        <v-card-text class="pa-4">
-            <div class="d-flex align-center flex-wrap ga-4 mb-4">
-                <v-select v-model="drawingContext.floor" :items="buildingData.floors" item-title="name" label="選擇樓層"
-                    variant="outlined" return-object hide-details density="compact" style="min-width: 200px;" />
-                <v-chip-group v-model="drawingMode" mandatory @update:model-value="handleSpaceChange">
-                    <v-chip value="floor" prepend-icon="mdi-layers-outline" color="primary">樓層</v-chip>
-                    <v-chip value="unit" prepend-icon="mdi-home-outline" color="purple"
-                        :disabled="!canDrawUnit">單位</v-chip>
-                    <v-chip value="room" prepend-icon="mdi-bed-empty" color="teal" :disabled="!canDrawRoom">房間</v-chip>
-                    <v-chip value="window" prepend-icon="mdi-window-closed-variant" color="blue"
-                        :disabled="!canDrawWindow">窗戶</v-chip>
-                </v-chip-group>
-            </div>
-            <v-divider class="my-4" />
-            <v-toolbar density="compact" class="mb-4 rounded flex-wrap" height="auto">
-                <v-btn-toggle v-model="drawingState.mode" mandatory color="primary" variant="outlined"
-                    :disabled="isDrawingPoly || drawingMode === 'window'">
-                    <v-btn value="select"><v-icon>mdi-cursor-default</v-icon><span
-                            class="ml-2 d-none d-sm-inline">選取/放置</span></v-btn>
-                    <v-btn value="polygon"><v-icon>mdi-vector-polygon</v-icon><span
-                            class="ml-2 d-none d-sm-inline">多邊形</span></v-btn>
+        <v-row class="ma-2" no-gutters>
+            <v-col>
+                <v-btn-toggle v-model="drawingShape" variant="outlined" density="compact" mandatory
+                    :disabled="drawingMode !== 'none' && drawingMode !== 'window'">
+                    <v-btn value="rectangle" prepend-icon="mdi-vector-rectangle">矩形</v-btn>
+                    <v-btn value="polygon" prepend-icon="mdi-vector-polygon">多邊形</v-btn>
                 </v-btn-toggle>
-                <v-divider vertical class="mx-2 my-2" />
-                <div class="d-flex align-center flex-wrap">
-                    <v-switch v-model="drawingOptions.snapToFeatures" label="吸附" color="primary" hide-details
-                        density="compact" class="mr-2" />
-                    <v-switch v-model="drawingOptions.orthoMode" label="正交" color="primary" hide-details
-                        density="compact" :disabled="isOrthoModeDisabled" />
-                </div>
-                <v-spacer />
-                <v-btn-group variant="outlined" divided>
-                    <v-btn icon="mdi-magnify-plus-outline" @click="zoomIn" />
-                    <v-btn icon="mdi-magnify-minus-outline" @click="zoomOut" />
-                    <v-btn icon="mdi-fit-to-screen-outline" @click="resetZoom" />
-                    <v-btn icon="mdi-crosshairs-gps" @click="resetPan" />
-                </v-btn-group>
-            </v-toolbar>
+            </v-col>
+            <v-col class="d-flex justify-end">
+                <v-select v-model="selectedFloorId" :items="props.building.floors" item-title="floor_number"
+                    item-value="id" label="選擇樓層" density="compact" hide-details variant="outlined"
+                    :disabled="drawingMode !== 'none'" no-data-text="無可用樓層">
+                    <template v-slot:item="{ props, item }">
+                        <v-list-item v-bind="props" :title="`${item.raw.floor_number}樓`"></v-list-item>
+                    </template>
+                </v-select>
 
-            <v-alert type="info" variant="tonal" class="mb-4" density="compact">
-                <ul class="pl-4">
-                    <li>
-                        <b>目前模式</b>: 正在繪製 <b>{{ drawingMode }}</b>。
-                        {{ drawingMode === 'window' ? '請在選定房間的牆上點擊以放置窗戶。' : '' }}
-                    </li>
-                    <li><b>視圖</b>: 使用滑鼠<b>滾輪</b>縮放，按住<b>中鍵</b>平移。</li>
-                    <li><b>繪圖</b>: 點擊放置頂點，吸附到起點或雙擊完成。<b>右鍵</b>可隨時取消當前繪圖。</li>
-                </ul>
-            </v-alert>
 
-            <div class="canvas-container rounded-lg border"
-                :class="{ 'cursor-pan': canvasState.isPanning, [`cursor-${drawingState.mode}`]: !canvasState.isPanning }">
-                <canvas ref="canvasRef" />
-                <v-overlay v-model="isLoading" class="d-flex align-center justify-center" contained persistent>
-                    <v-card class="pa-4 text-center" elevation="4">
-                        <v-progress-circular indeterminate size="64" color="primary" />
-                        <div class="mt-4 text-h6">處理中...</div>
-                    </v-card>
-                </v-overlay>
-            </div>
-        </v-card-text>
+                <v-btn variant="text" color="primary" @click="createFloor">新增樓層</v-btn>
+                <v-btn variant="text" color="error"
+                    @click="deleteFloor(props.building.floors.find(f => f.id === selectedFloorId))">
+                    刪除樓層
+                </v-btn>
+            </v-col>
+        </v-row>
+
+
+        <v-row class="ma-2" no-gutters>
+            <v-col>
+                <v-btn-toggle v-model="drawingMode" variant="outlined" density="compact" mandatory>
+                    <v-btn @click="startDrawing('floor')" prepend-icon="mdi-pencil-box-outline"
+                        :disabled="!selectedFloorId">樓層輪廓</v-btn>
+                    <v-btn @click="startDrawing('unit')" :disabled="!selectedFloorId"
+                        prepend-icon="mdi-domain">單位</v-btn>
+                    <v-btn @click="startDrawing('room')" :disabled="!selectedFloorId"
+                        prepend-icon="mdi-door-closed">房間</v-btn>
+                    <v-btn @click="startDrawing('window')" :disabled="!selectedFloorId"
+                        prepend-icon="mdi-window-closed-variant">窗戶</v-btn>
+                </v-btn-toggle>
+            </v-col>
+            <v-col class="d-flex justify-end align-center">
+                <v-switch v-model="snapToGrid" label="吸附網格" color="primary" density="compact" hide-details
+                    :disabled="drawingMode !== 'none'"></v-switch>
+                <v-switch v-model="orthoMode" label="正交模式" color="primary" density="compact" hide-details class="ml-4"
+                    :disabled="drawingMode === 'none' || drawingShape !== 'polygon'"></v-switch>
+
+                <template v-if="drawingShape === 'polygon' && ['floor', 'unit', 'room'].includes(drawingMode)">
+                    <v-btn @click="finishPolygonDrawing" color="primary" variant="flat" prepend-icon="mdi-check"
+                        class="ml-4">完成
+                        (Enter)</v-btn>
+                </template>
+                <template v-if="drawingMode !== 'none'">
+                    <v-btn @click="resetDrawingState" variant="flat" prepend-icon="mdi-close" class="ml-2">取消
+                        (Esc)</v-btn>
+                </template>
+            </v-col>
+        </v-row>
+
+
+        <v-dialog v-model="dialog" v-if="activeObject">
+            <v-card>
+                <v-card-title>
+                    修改
+                    <span class="text-capitalize">{{ activeObject.type }}</span>
+                    ({{ activeObject[`${activeObject.type}_number`] || activeObject.id }})
+                    資訊
+                </v-card-title>
+                <v-card-text>
+                    <Editable :object="activeObject" :type="activeObject.type" @update="handleUpdate"
+                        @delete="handleDelete">
+
+
+                        <template v-if="activeObject.type === 'wall' && activeObject.windows.length > 0" #children>
+                            <v-row>
+                                <v-col class="mb-4 border-lg rounded-lg">
+                                    <Editable v-for="window in activeObject.windows" :key="window.id" :object="window"
+                                        type="window" @delete-window="handleDelete" @update-window="handleUpdate">
+                                    </Editable>
+                                </v-col>
+                            </v-row>
+                        </template>
+                    </Editable>
+                </v-card-text>
+            </v-card>
+        </v-dialog>
+
+
+        <div class="canvas-container" ref="canvasContainer">
+            <canvas ref="canvasEl"></canvas>
+        </div>
     </v-card>
 </template>
+
 
 <style scoped>
 .canvas-container {
     width: 100%;
-    height: 70vh;
-    position: relative;
-    background-color: #fcfcfc;
+    height: 50vh;
     overflow: hidden;
-}
-
-.canvas-container.cursor-select {
-    cursor: default;
-}
-
-.canvas-container.cursor-polygon {
-    cursor: crosshair;
-}
-
-.canvas-container.cursor-pan {
-    cursor: grabbing;
-}
-
-.canvas-container canvas {
-    display: block;
-    width: 100%;
-    height: 100%;
+    background-color: #f3f3f3;
 }
 </style>
