@@ -303,6 +303,8 @@ export const useAuthStore = defineStore("auth", {
             this.lastAuthCheck = null;
             localStorage.removeItem("auth_token");
             this.clearHeartbeat();
+            const buildingsStore = useBuildingsStore();
+            buildingsStore.clearSelectedProject();
         },
 
         // 清除 buildings store 的 localStorage
